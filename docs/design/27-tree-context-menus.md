@@ -19,7 +19,7 @@ Two things run through every section:
 - **Kernel items and module items.** The CLI verbs are all the kernel's. Many menu items, though, exist only
   because a module declares them: its types and their states (`BUG`, `REQ`, `KB`…), its creating commands
   (`/create-bug`…), its slash commands (`/roadmap`, `/show-backlog`, `/kb-import`…) and the grants they need.
-  catalyst-ui names no module (catalyst roadmap R6.7, law L9), so those items are *derived* from what the
+  catalyst-ui names no module (catalyst roadmap R6.7, law L9), so those items are _derived_ from what the
   deployment serves, never written into the UI ([§3.5](#35-kernel-items-and-module-items)). Every item in the
   reference tables says where it comes from (the **Origin** column).
 - **Tags.** Every node that holds an actual object (an entity, a rule, a domain, a roadmap row) can be tagged
@@ -129,21 +129,21 @@ mindmap
       group
 ```
 
-| Node type (`InspectorTreeItem.type`) | What it is | Menu ID prefix |
-|---|---|---|
-| `unset-folder` | A workspace folder with no `catalyst.toml` | `folder` |
-| `deployment` | One deployment (its health line in the description) | `deployment` |
-| `group` (`needs-you`, `work`, `governance`, `record`) | The four question groups | `group.<key>` |
-| `attention` (by inbox `kind`) | One thing waiting for a person | `attention.<kind>` |
-| `row-section`, `row-group`, row `node` | Roadmaps, a roadmap's group, a roadmap row | `roadmap`, `roadmap-group`, `roadmap-row` |
-| `type-folder` | One entity type's folder | `type-folder` |
-| `phase-folder` | Under way / Not started / Done inside a type | `phase-folder` |
-| `node` (artifact) | One entity, nested or not | `entity.<slug>` |
-| `rule-type-section`, `node` (rule) | A rule document, one rule | `rule-doc`, `rule` |
-| `domain-section`, `node` (domain) | Domains, one domain | `domains`, `domain` |
-| `journal-entry` | The journal | `journal` |
-| `backlog-entry` | The backlog | `backlog` |
-| Users: `section`, `user`, `role`, `group` | The catalyst-users directory | `users.section`, `users.user`, `users.role`, `users.group` |
+| Node type (`InspectorTreeItem.type`)                  | What it is                                          | Menu ID prefix                                             |
+| ----------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
+| `unset-folder`                                        | A workspace folder with no `catalyst.toml`          | `folder`                                                   |
+| `deployment`                                          | One deployment (its health line in the description) | `deployment`                                               |
+| `group` (`needs-you`, `work`, `governance`, `record`) | The four question groups                            | `group.<key>`                                              |
+| `attention` (by inbox `kind`)                         | One thing waiting for a person                      | `attention.<kind>`                                         |
+| `row-section`, `row-group`, row `node`                | Roadmaps, a roadmap's group, a roadmap row          | `roadmap`, `roadmap-group`, `roadmap-row`                  |
+| `type-folder`                                         | One entity type's folder                            | `type-folder`                                              |
+| `phase-folder`                                        | Under way / Not started / Done inside a type        | `phase-folder`                                             |
+| `node` (artifact)                                     | One entity, nested or not                           | `entity.<slug>`                                            |
+| `rule-type-section`, `node` (rule)                    | A rule document, one rule                           | `rule-doc`, `rule`                                         |
+| `domain-section`, `node` (domain)                     | Domains, one domain                                 | `domains`, `domain`                                        |
+| `journal-entry`                                       | The journal                                         | `journal`                                                  |
+| `backlog-entry`                                       | The backlog                                         | `backlog`                                                  |
+| Users: `section`, `user`, `role`, `group`             | The catalyst-users directory                        | `users.section`, `users.user`, `users.role`, `users.group` |
 
 ## 3. The model to implement
 
@@ -155,26 +155,26 @@ and Electron.
 ```ts
 /** What a menu item runs: one catalyst CLI call, built from the node and the person's inputs. */
 export interface MenuAction {
-  id: string;                         // "entity.status-set", "type-folder.new", "attention.approval.approve"
-  label: (n: MenuNode) => string;     // "Close bug", "New Requirement…", "Move to ▸ Fixed"
+  id: string; // "entity.status-set", "type-folder.new", "attention.approval.approve"
+  label: (n: MenuNode) => string; // "Close bug", "New Requirement…", "Move to ▸ Fixed"
   group: "1_open" | "2_create" | "3_change" | "4_decide" | "5_share" | "6_framework" | "9_read";
-  nodes: NodeKind[];                  // which node types carry it
+  nodes: NodeKind[]; // which node types carry it
   applies?: (n: MenuNode, ctx: LocalContext) => boolean; // facts and local situation (§4)
-  grant: Grant;                       // §3.2: what catalyst checks
-  inputs?: InputSpec[];               // title, field picks, intent, a file…
+  grant: Grant; // §3.2: what catalyst checks
+  inputs?: InputSpec[]; // title, field picks, intent, a file…
   argv: (n: MenuNode, input: Record<string, string>) => string[]; // without "catalyst"
-  kind: "read" | "write" | "publish" | "machine";        // §1: how it is confirmed
-  preview?: boolean;                  // run --preview first (default: true for "write")
+  kind: "read" | "write" | "publish" | "machine"; // §1: how it is confirmed
+  preview?: boolean; // run --preview first (default: true for "write")
 }
 
 export type Grant =
-  | { none: true }                                    // read-only, or not a §4 command (anyone)
-  | { cmd: string; also?: string[] }                  // cmd:<cmd> or cmd:* (or an alias)
-  | { cmd: "reconcile"; level: "propose" | "full" }   // plus the reconciliation level
-  | { admin: true }                                   // cmd:* (Admin, Criterion Admin, jōshi)
-  | { joshi: true }                                   // the single-user criterion's jōshi only
-  | { owner: true }                                   // the artifact's Assignee, else its signer
-  | { gateRole: true; cmd: "status" };                // cmd:status plus the gate's role (jōshi: always)
+  | { none: true } // read-only, or not a §4 command (anyone)
+  | { cmd: string; also?: string[] } // cmd:<cmd> or cmd:* (or an alias)
+  | { cmd: "reconcile"; level: "propose" | "full" } // plus the reconciliation level
+  | { admin: true } // cmd:* (Admin, Criterion Admin, jōshi)
+  | { joshi: true } // the single-user criterion's jōshi only
+  | { owner: true } // the artifact's Assignee, else its signer
+  | { gateRole: true; cmd: "status" }; // cmd:status plus the gate's role (jōshi: always)
 
 export function actionsFor(node: MenuNode, ctx: LocalContext, who: Signer): ShownAction[];
 // ShownAction = { action, state: "enabled" | "denied" | "unknown", reason?: string }
@@ -230,7 +230,7 @@ catalyst node:entity type:bug state:open phase:under-way cap:create cap:status c
 {
   "command": "catalyst.menu.entity.close",
   "when": "view == catalystChainInspector && viewItem =~ /\\bnode:entity\\b/ && viewItem =~ /\\bstate:open\\b/ && viewItem =~ /\\bcap:status\\b/ && isWorkspaceTrusted",
-  "group": "3_change@1"
+  "group": "3_change@1",
 }
 ```
 
@@ -248,12 +248,12 @@ call goes through the host's existing action bridge, so all three hosts run the 
 A deployment's menus are the kernel's items plus what its installed modules add. Installing, upgrading or
 removing a module changes the menus with no catalyst-ui release.
 
-| Origin | What it is | Example | Where the registry gets it |
-|---|---|---|---|
-| **K** kernel | A kernel verb with a kernel grant, on a kernel node | `check`, `share push`, `journal adopt`, `approve`, a rule's or domain's items, `RECON`, `WORKFLOW`, `ANALYSIS` | Written in the registry |
-| **K/M** kernel verb, module data | A kernel verb applied to a module's type, or checked against a module's command grant | `new BUG --command /create-bug`, "Move to ▸ Fixed", "New step" on a `REQ` | Derived from `catalyst graph --json` (types, states, closed states, guards, transitions, grounding, reference fields) and `catalyst spec --json` (the `create-<type>` parts and aliases) |
-| **M** module command | A module's own slash command with no CLI verb of its own, run through the agent | `/roadmap`, `/show-backlog` (software-engineering), `/kb-import`, `/kb-classify`, `/kb-build` (knowledge-base) | `catalyst spec --json` (commands, summaries, usage); run as `agent run <command> …` |
-| **K+** proposed kernel verb | Not in catalyst yet | `tag add`, `rule new`, `domain new` | [§7](#7-gaps-what-has-no-cli-verb-yet) |
+| Origin                           | What it is                                                                            | Example                                                                                                        | Where the registry gets it                                                                                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **K** kernel                     | A kernel verb with a kernel grant, on a kernel node                                   | `check`, `share push`, `journal adopt`, `approve`, a rule's or domain's items, `RECON`, `WORKFLOW`, `ANALYSIS` | Written in the registry                                                                                                                                                                  |
+| **K/M** kernel verb, module data | A kernel verb applied to a module's type, or checked against a module's command grant | `new BUG --command /create-bug`, "Move to ▸ Fixed", "New step" on a `REQ`                                      | Derived from `catalyst graph --json` (types, states, closed states, guards, transitions, grounding, reference fields) and `catalyst spec --json` (the `create-<type>` parts and aliases) |
+| **M** module command             | A module's own slash command with no CLI verb of its own, run through the agent       | `/roadmap`, `/show-backlog` (software-engineering), `/kb-import`, `/kb-classify`, `/kb-build` (knowledge-base) | `catalyst spec --json` (commands, summaries, usage); run as `agent run <command> …`                                                                                                      |
+| **K+** proposed kernel verb      | Not in catalyst yet                                                                   | `tag add`, `rule new`, `domain new`                                                                            | [§7](#7-gaps-what-has-no-cli-verb-yet)                                                                                                                                                   |
 
 How the registry derives module items, with no type named:
 
@@ -281,19 +281,19 @@ assumed).
 
 Read once per deployment and on each `serve --local` event, cached like today's permission reads.
 
-| Key (`use:` token) | Values | Read from | What it switches |
-|---|---|---|---|
-| `mode` | `single`, `multi` | `catalyst identity status --json` (`provider: jōshi`) | Single-user menus: `identity multi`, `rebind`, title change; hides `members`, serve sharing, login/logout |
-| `signer` | `person`, `system`, `joshi-here`, `joshi-elsewhere`, `none` | `identity status`, `identity whoami` | `none` or `joshi-elsewhere`: every write disabled ("sign in" or "Rebind to this machine" offered instead) |
-| `share` | `local`, `git`, `serve` | `catalyst share info --json` | `share create` only when `local`; `members` only when `serve`; `pull` and `push` only when shared |
-| `ahead` / `behind` | counts | `share status --json` | Badge on "Publish" and "Bring in" |
-| `behind-kernel` | yes, no | `catalyst open --json` (to-do) | "Upgrade catalyst…" (`sync plan`) |
-| `legacy` | yes, no | `catalyst migrate --json` (`layout`) | "Move to catalyst's home" (`migrate --apply`) |
-| `gates` | yes, no; per entity, covered or not | `approvals <id> --json` | Approve and Approvals items |
-| `governing-workflow` | per type | `graph` / `list WORKFLOW` | Which "Move to" states are offered |
-| `agent` | the recorded agent, or none | `catalyst open --json` | "Run with my agent…" items (`agent run`) |
-| `trusted` | `isWorkspaceTrusted` | VS Code | Every write and machine action needs a trusted workspace |
-| `role-check` | `enforce`, `warn` | `catalyst.toml` | Denied items become enabled with a warning |
+| Key (`use:` token)   | Values                                                      | Read from                                             | What it switches                                                                                          |
+| -------------------- | ----------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `mode`               | `single`, `multi`                                           | `catalyst identity status --json` (`provider: jōshi`) | Single-user menus: `identity multi`, `rebind`, title change; hides `members`, serve sharing, login/logout |
+| `signer`             | `person`, `system`, `joshi-here`, `joshi-elsewhere`, `none` | `identity status`, `identity whoami`                  | `none` or `joshi-elsewhere`: every write disabled ("sign in" or "Rebind to this machine" offered instead) |
+| `share`              | `local`, `git`, `serve`                                     | `catalyst share info --json`                          | `share create` only when `local`; `members` only when `serve`; `pull` and `push` only when shared         |
+| `ahead` / `behind`   | counts                                                      | `share status --json`                                 | Badge on "Publish" and "Bring in"                                                                         |
+| `behind-kernel`      | yes, no                                                     | `catalyst open --json` (to-do)                        | "Upgrade catalyst…" (`sync plan`)                                                                         |
+| `legacy`             | yes, no                                                     | `catalyst migrate --json` (`layout`)                  | "Move to catalyst's home" (`migrate --apply`)                                                             |
+| `gates`              | yes, no; per entity, covered or not                         | `approvals <id> --json`                               | Approve and Approvals items                                                                               |
+| `governing-workflow` | per type                                                    | `graph` / `list WORKFLOW`                             | Which "Move to" states are offered                                                                        |
+| `agent`              | the recorded agent, or none                                 | `catalyst open --json`                                | "Run with my agent…" items (`agent run`)                                                                  |
+| `trusted`            | `isWorkspaceTrusted`                                        | VS Code                                               | Every write and machine action needs a trusted workspace                                                  |
+| `role-check`         | `enforce`, `warn`                                           | `catalyst.toml`                                       | Denied items become enabled with a warning                                                                |
 
 ```mermaid
 flowchart TD
@@ -314,11 +314,11 @@ Every write also takes `--intent ‹why›` (not repeated below).
 
 ### 5.1 Unset folder
 
-| Item | → |
-|---|---|
-| Install catalyst here… | `init --name ‹name› --module ‹module› --rule-doc ‹file:prefix› --agent ‹agent›` |
-| Install catalyst for just me (duke / duchess / jōshi)… | `init --name ‹name› --module ‹module› --mode ‹duke\|duchess\|jōshi›` |
-| Join an existing shared criterion… | `share join ‹url›` (when `catalyst.toml` exists but the criterion is missing: `open`) |
+| Item                                                   | →                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Install catalyst here…                                 | `init --name ‹name› --module ‹module› --rule-doc ‹file:prefix› --agent ‹agent›`       |
+| Install catalyst for just me (duke / duchess / jōshi)… | `init --name ‹name› --module ‹module› --mode ‹duke\|duchess\|jōshi›`                  |
+| Join an existing shared criterion…                     | `share join ‹url›` (when `catalyst.toml` exists but the criterion is missing: `open`) |
 
 ### 5.2 Deployment
 
@@ -350,43 +350,43 @@ catalyst-ui   ✅ check passes · kernel 0.125.1
 
 ### 5.3 Groups
 
-| Group | Items | → |
-|---|---|---|
-| Needs you | Refresh · Show as list | `inbox --json` |
-| Work | New ‹work type›… (submenu of every work type) · Show backlog · Roadmaps ▸ Add… / Update… / Merge… / Remove… | `new ‹TYPE› …` · `backlog` · `agent run roadmap ‹verb› ‹name› [‹file›]` |
-| Governance | New rule… · New domain… · Definitions ▸ List / Migrate… · Frozen items… | §7 (composed) · `definition list` · `definition migrate ‹type› ‹version›` |
-| Record | Show journal · Verify journal · Snapshot at a time… | `journal show` · `journal verify` · `journal restore ‹ts› ‹dir›` |
+| Group      | Items                                                                                                       | →                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Needs you  | Refresh · Show as list                                                                                      | `inbox --json`                                                            |
+| Work       | New ‹work type›… (submenu of every work type) · Show backlog · Roadmaps ▸ Add… / Update… / Merge… / Remove… | `new ‹TYPE› …` · `backlog` · `agent run roadmap ‹verb› ‹name› [‹file›]`   |
+| Governance | New rule… · New domain… · Definitions ▸ List / Migrate… · Frozen items…                                     | §7 (composed) · `definition list` · `definition migrate ‹type› ‹version›` |
+| Record     | Show journal · Verify journal · Snapshot at a time…                                                         | `journal show` · `journal verify` · `journal restore ‹ts› ‹dir›`          |
 
 ### 5.4 Needs you: attention items, by kind
 
 Every item about an entity has "Open the entity" (`view {entity}`) and "Tags ▸" (tagging the entity,
 [§5.12](#512-tags-on-every-object-node)) first. Then:
 
-| Kind | Items | → |
-|---|---|---|
-| `unrecorded-commit` | Adopt this commit… · Show the commit · Revert it (git, not catalyst) | `journal adopt {sha} --tier ‹tier›` |
-| `unrecorded-change` | Record this change… · Diff | `journal append --command ‹cmd› --action update --artifact ‹id› --file {path} --tier ‹tier›` |
-| `reconciliation` | Accept · Accept with edits… · Reject · Propose a resolution… · Close | `reconcile {case} accept` · `… accept-with-edits --from ‹file›` · `… reject` · `… propose --text ‹t›` · `… close` |
-| `proposal` | Try accepting · Accept · Accept with edits… · Reject · Approve the proposed version… | `try --proposal {case}` · `reconcile {case} accept` · … · `approve {case} --gate ‹gate›` |
-| `analysis` | Show status · Decide finding ▸ F1 accept… / F1 reject… · Close · Abandon… | `analysis status {id}` · `analysis decide {id} ‹F› accept --artifact ‹id›` · `analysis close {id}` · `analysis abandon {id} --reason ‹r›` |
-| `approval` | Approve under ‹gate› · Show approvals | `approve {id} --gate ‹gate›` · `approvals {id}` |
-| `overdue` | Move to ▸ ‹state› · Set a new date… | `status set {id} ‹state›` · `edit {id} --field ‹DueField›=‹date›` |
-| `merge-proposal` | Confirm: move to ‹to› · Decline… | `status set {artifact} ‹to›` · `gate --decline {merge} {artifact} --intent ‹why›` |
+| Kind                | Items                                                                                | →                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `unrecorded-commit` | Adopt this commit… · Show the commit · Revert it (git, not catalyst)                 | `journal adopt {sha} --tier ‹tier›`                                                                                                       |
+| `unrecorded-change` | Record this change… · Diff                                                           | `journal append --command ‹cmd› --action update --artifact ‹id› --file {path} --tier ‹tier›`                                              |
+| `reconciliation`    | Accept · Accept with edits… · Reject · Propose a resolution… · Close                 | `reconcile {case} accept` · `… accept-with-edits --from ‹file›` · `… reject` · `… propose --text ‹t›` · `… close`                         |
+| `proposal`          | Try accepting · Accept · Accept with edits… · Reject · Approve the proposed version… | `try --proposal {case}` · `reconcile {case} accept` · … · `approve {case} --gate ‹gate›`                                                  |
+| `analysis`          | Show status · Decide finding ▸ F1 accept… / F1 reject… · Close · Abandon…            | `analysis status {id}` · `analysis decide {id} ‹F› accept --artifact ‹id›` · `analysis close {id}` · `analysis abandon {id} --reason ‹r›` |
+| `approval`          | Approve under ‹gate› · Show approvals                                                | `approve {id} --gate ‹gate›` · `approvals {id}`                                                                                           |
+| `overdue`           | Move to ▸ ‹state› · Set a new date…                                                  | `status set {id} ‹state›` · `edit {id} --field ‹DueField›=‹date›`                                                                         |
+| `merge-proposal`    | Confirm: move to ‹to› · Decline…                                                     | `status set {artifact} ‹to›` · `gate --decline {merge} {artifact} --intent ‹why›`                                                         |
 
 ### 5.5 Roadmaps
 
-| Node | Items | → |
-|---|---|---|
-| Roadmaps section | Add a roadmap… · Show backlog | `agent run roadmap add ‹name› ‹file›` · `agent run show-backlog` |
-| Roadmap group | Update from a file… · Merge a file… · Remove / retire… | `agent run roadmap update\|merge\|remove ‹name› [‹file›]` |
-| Roadmap row | Open · Start work: new requirement from it… · Tags ▸ | `view {id}` · `new REQ --title ‹t› --field Feature={id}` (when the row is a `FEAT`) · §5.12 |
+| Node             | Items                                                  | →                                                                                           |
+| ---------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Roadmaps section | Add a roadmap… · Show backlog                          | `agent run roadmap add ‹name› ‹file›` · `agent run show-backlog`                            |
+| Roadmap group    | Update from a file… · Merge a file… · Remove / retire… | `agent run roadmap update\|merge\|remove ‹name› [‹file›]`                                   |
+| Roadmap row      | Open · Start work: new requirement from it… · Tags ▸   | `view {id}` · `new REQ --title ‹t› --field Feature={id}` (when the row is a `FEAT`) · §5.12 |
 
 ### 5.6 Type folders and phase folders
 
-| Node | Items | → |
-|---|---|---|
-| Type folder | New ‹Type›… · List with a filter… · Freeze this type… · Definition ▸ Migrate… | `new ‹TYPE› --title ‹t› --field ‹…› [--command /create-‹type›]` · `list ‹TYPE› --filter ‹k=v›` · `freeze ‹TYPE›` · `definition migrate ‹type› ‹v›` |
-| Phase folder | New ‹Type›… (Not started only) · List these | `new ‹TYPE› …` · `list ‹TYPE› --filter Status=‹state›` |
+| Node         | Items                                                                         | →                                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type folder  | New ‹Type›… · List with a filter… · Freeze this type… · Definition ▸ Migrate… | `new ‹TYPE› --title ‹t› --field ‹…› [--command /create-‹type›]` · `list ‹TYPE› --filter ‹k=v›` · `freeze ‹TYPE›` · `definition migrate ‹type› ‹v›` |
+| Phase folder | New ‹Type›… (Not started only) · List these                                   | `new ‹TYPE› …` · `list ‹TYPE› --filter Status=‹state›`                                                                                             |
 
 `--command` is the module's own creating command for a `created_by:` type (`BUG`, `REQ`, `TEST`, `FEAT`, `STEP`,
 `ADR`; `KB`, `KBUILD`), read from `catalyst spec --json` (the `create-<type>` aliases).
@@ -422,49 +422,49 @@ These rows are what [§3.5](#35-kernel-items-and-module-items)'s derivation give
 knowledge-base modules, written out so the result can be checked. The implementation derives them; it does not
 copy this table. `RECON`, `WORKFLOW` and `ANALYSIS` are the kernel's own types.
 
-| Type | Items it adds | → |
-|---|---|---|
-| Requirement (`REQ`) | New step… · New test… · Complete · Abandon… | `new STEP --title ‹t› --field Parent={id} --command /create-step` · `new TEST --field Targets=‹rules› --field Requirements={id} --command /create-test` · `status set {id} Completed` · `status set {id} Abandoned` |
-| Bug (`BUG`) | New step… · Mark fixed · Close · Won't fix · Reopen | `new STEP --field Parent={id} …` · `status set {id} Fixed` · `… Closed` · `… WontFix` · `… Open` |
-| Step (`STEP`) | Start · Done (opens the file at Verification when it is empty) · Abandon | `status set {id} in-progress` · `status set {id} done` · `status set {id} abandoned` |
-| Test (`TEST`) | Passing · Failing · Disable | `status set {id} Passing\|Failing\|Disabled` |
-| Feature (`FEAT`) | Start work: new requirement… · Triage | `new REQ --title ‹t› --field Feature={id} --field Targets=‹rules› --field Domain=‹D› --command /create-req --tier feature` · `status set {id} Triaged` |
-| Decision (`ADR`) | Accept · Reject · Supersede with a new decision… | `edit {id} --field Decided=‹today› --field "Decided by=‹me›"` then `status set {id} Accepted\|Rejected` · `new ADR --title ‹t› --field Supersedes={id} --command /create-adr` |
-| House-keeping (`HK`) | Complete | `status set {id} Completed` |
-| Workflow (`WORKFLOW`) | Activate · Deprecate | `status set {id} Active\|Deprecated` |
-| Reconciliation (`RECON`) | Accept · Accept with edits… · Reject · Propose… · Close · Try accepting | as §5.4 `reconciliation` |
-| Analysis (`ANALYSIS`) | Status · Record a pass… · Compare passes · Store reconciliation… · Decide… · Close · Abandon… | `analysis status\|record\|diff\|reconcile\|decide\|close\|abandon {id} …` |
-| Knowledge base (`KB`) | Import a source… · Classify a document… · Build… | `agent run kb-import ‹KSOURCE›` · `agent run kb-classify ‹path› ‹level›` · `agent run kb-build {id}` |
-| Knowledge source (`KSOURCE`) | Import it | `agent run kb-import {id}` |
-| Nested entity (a `STEP` under its parent) | Its own type's menu, plus "Open parent" | `view {parent}` |
+| Type                                      | Items it adds                                                                                 | →                                                                                                                                                                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requirement (`REQ`)                       | New step… · New test… · Complete · Abandon…                                                   | `new STEP --title ‹t› --field Parent={id} --command /create-step` · `new TEST --field Targets=‹rules› --field Requirements={id} --command /create-test` · `status set {id} Completed` · `status set {id} Abandoned` |
+| Bug (`BUG`)                               | New step… · Mark fixed · Close · Won't fix · Reopen                                           | `new STEP --field Parent={id} …` · `status set {id} Fixed` · `… Closed` · `… WontFix` · `… Open`                                                                                                                    |
+| Step (`STEP`)                             | Start · Done (opens the file at Verification when it is empty) · Abandon                      | `status set {id} in-progress` · `status set {id} done` · `status set {id} abandoned`                                                                                                                                |
+| Test (`TEST`)                             | Passing · Failing · Disable                                                                   | `status set {id} Passing\|Failing\|Disabled`                                                                                                                                                                        |
+| Feature (`FEAT`)                          | Start work: new requirement… · Triage                                                         | `new REQ --title ‹t› --field Feature={id} --field Targets=‹rules› --field Domain=‹D› --command /create-req --tier feature` · `status set {id} Triaged`                                                              |
+| Decision (`ADR`)                          | Accept · Reject · Supersede with a new decision…                                              | `edit {id} --field Decided=‹today› --field "Decided by=‹me›"` then `status set {id} Accepted\|Rejected` · `new ADR --title ‹t› --field Supersedes={id} --command /create-adr`                                       |
+| House-keeping (`HK`)                      | Complete                                                                                      | `status set {id} Completed`                                                                                                                                                                                         |
+| Workflow (`WORKFLOW`)                     | Activate · Deprecate                                                                          | `status set {id} Active\|Deprecated`                                                                                                                                                                                |
+| Reconciliation (`RECON`)                  | Accept · Accept with edits… · Reject · Propose… · Close · Try accepting                       | as §5.4 `reconciliation`                                                                                                                                                                                            |
+| Analysis (`ANALYSIS`)                     | Status · Record a pass… · Compare passes · Store reconciliation… · Decide… · Close · Abandon… | `analysis status\|record\|diff\|reconcile\|decide\|close\|abandon {id} …`                                                                                                                                           |
+| Knowledge base (`KB`)                     | Import a source… · Classify a document… · Build…                                              | `agent run kb-import ‹KSOURCE›` · `agent run kb-classify ‹path› ‹level›` · `agent run kb-build {id}`                                                                                                                |
+| Knowledge source (`KSOURCE`)              | Import it                                                                                     | `agent run kb-import {id}`                                                                                                                                                                                          |
+| Nested entity (a `STEP` under its parent) | Its own type's menu, plus "Open parent"                                                       | `view {parent}`                                                                                                                                                                                                     |
 
 ### 5.9 Rules and domains
 
-| Node | Items | → |
-|---|---|---|
-| Rule document | New rule in this document… · Propose a change to the document… · History | §7 (composed) · `propose ‹rule id› --from ‹file›` · `journal show --artifact ‹rule id› --content` |
-| Rule | Open · Impact · History · Tags ▸ · Propose a change… · Approve under ‹gate› · Approvals · New requirement for it… · New bug against it… · New test for it… · Retire… | `view {id}` · `impact {id}` · `journal show --artifact {id} --content` · `propose {id} --from ‹file›` · `approve {id} --gate ‹g›` · `approvals {id}` · `new REQ --field Targets={id} …` · `new BUG --field Targets={id} --command /create-bug` · `new TEST --field Targets={id} --command /create-test` · §7 |
-| Domains section | New domain… | §7 (composed) |
-| Domain | Open · Impact · Tags ▸ · New rule in this domain… | `view {code}` · `impact {code}` · §5.12 · §7, starting with `id next-rule ‹prefix› {code}` |
+| Node            | Items                                                                                                                                                                | →                                                                                                                                                                                                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rule document   | New rule in this document… · Propose a change to the document… · History                                                                                             | §7 (composed) · `propose ‹rule id› --from ‹file›` · `journal show --artifact ‹rule id› --content`                                                                                                                                                                                                            |
+| Rule            | Open · Impact · History · Tags ▸ · Propose a change… · Approve under ‹gate› · Approvals · New requirement for it… · New bug against it… · New test for it… · Retire… | `view {id}` · `impact {id}` · `journal show --artifact {id} --content` · `propose {id} --from ‹file›` · `approve {id} --gate ‹g›` · `approvals {id}` · `new REQ --field Targets={id} …` · `new BUG --field Targets={id} --command /create-bug` · `new TEST --field Targets={id} --command /create-test` · §7 |
+| Domains section | New domain…                                                                                                                                                          | §7 (composed)                                                                                                                                                                                                                                                                                                |
+| Domain          | Open · Impact · Tags ▸ · New rule in this domain…                                                                                                                    | `view {code}` · `impact {code}` · §5.12 · §7, starting with `id next-rule ‹prefix› {code}`                                                                                                                                                                                                                   |
 
 ### 5.10 Journal and backlog
 
-| Node | Items | → |
-|---|---|---|
+| Node    | Items                                                                                                            | →                                                                                                                                                                                                            |
+| ------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Journal | Show · Filter… · Verify · Snapshot at a time… · Pin blobs · Redact a blob… · Adopt commits… · Unrecorded commits | `journal show [--since\|--actor\|--rule]` · `journal verify` · `journal restore ‹ts› ‹dir›` · `journal pin` · `journal redact ‹blob› --intent ‹why›` · `journal adopt ‹range› --intent ‹why›` · `unrecorded` |
-| Backlog | Show · Refresh with my agent | `backlog` · `agent run show-backlog` |
+| Backlog | Show · Refresh with my agent                                                                                     | `backlog` · `agent run show-backlog`                                                                                                                                                                         |
 
 ### 5.11 Users tree
 
 People, roles and groups belong to catalyst-users. catalyst itself only reads them, so the writes here run
 `catalyst-users` (setting `catalyst.iam.command`), not `catalyst`.
 
-| Node | Items | → |
-|---|---|---|
-| Users section | Who am I · Sign in / Sign out | `catalyst identity whoami` · `catalyst identity login\|logout` |
-| user | Show · Add to group… · Set roles… (catalyst-users) | `catalyst-users users …` |
-| Roles section | Print the roles document · Provision roles (catalyst-users) | `catalyst role document` · `catalyst-users roles provision ‹file›` |
-| role, group | Show · Members | `catalyst-users roles\|groups …` |
+| Node                       | Items                                                                 | →                                                                            |
+| -------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Users section              | Who am I · Sign in / Sign out                                         | `catalyst identity whoami` · `catalyst identity login\|logout`               |
+| user                       | Show · Add to group… · Set roles… (catalyst-users)                    | `catalyst-users users …`                                                     |
+| Roles section              | Print the roles document · Provision roles (catalyst-users)           | `catalyst role document` · `catalyst-users roles provision ‹file›`           |
+| role, group                | Show · Members                                                        | `catalyst-users roles\|groups …`                                             |
 | In a single-user criterion | One node, the jōshi: Who am I · Status · Rebind · Move to multi-user… | `identity whoami` · `identity status` · `identity rebind` · `identity multi` |
 
 ### 5.12 Tags on every object node
@@ -562,12 +562,12 @@ Needs you
    └─ Show approvals               approvals br-AUTH-000003
 ```
 
-| Who right-clicks | What they see |
-|---|---|
-| Developer who holds the Reviewer role and is not the author | Approve: enabled |
-| The author of that version | Approve (not allowed): "you wrote this version: an author never approves their own change" |
-| Developer without the Reviewer role | Approve (not allowed): "the gate asks for Reviewer" |
-| The jōshi (single-user) | Approve: enabled. The entry is marked `single_user_assent`, and the gate is satisfied |
+| Who right-clicks                                            | What they see                                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Developer who holds the Reviewer role and is not the author | Approve: enabled                                                                           |
+| The author of that version                                  | Approve (not allowed): "you wrote this version: an author never approves their own change" |
+| Developer without the Reviewer role                         | Approve (not allowed): "the gate asks for Reviewer"                                        |
+| The jōshi (single-user)                                     | Approve: enabled. The entry is marked `single_user_assent`, and the gate is satisfied      |
 
 ### 6.4 Needs you › merge-proposal › Confirm or Decline
 
@@ -597,14 +597,14 @@ flowchart LR
 
 ### 6.6 The deployment menu, three people
 
-| Item | Release Manager | Developer | jōshi |
-|---|---|---|---|
-| Publish my changes… | ✓ (`share`) | denied | ✓ |
-| Upgrade catalyst… | ✓ (`sync-framework`) | denied | ✓ |
-| Analyse code… | denied | ✓ (`run-analysis`) | ✓ |
-| Make single-user… | denied (needs `cmd:*`) | denied | — (already single-user) |
-| Move to multi-user… | — | — | ✓ |
-| Check now · What needs me · Reports | ✓ | ✓ | ✓ |
+| Item                                | Release Manager        | Developer          | jōshi                   |
+| ----------------------------------- | ---------------------- | ------------------ | ----------------------- |
+| Publish my changes…                 | ✓ (`share`)            | denied             | ✓                       |
+| Upgrade catalyst…                   | ✓ (`sync-framework`)   | denied             | ✓                       |
+| Analyse code…                       | denied                 | ✓ (`run-analysis`) | ✓                       |
+| Make single-user…                   | denied (needs `cmd:*`) | denied             | — (already single-user) |
+| Move to multi-user…                 | —                      | —                  | ✓                       |
+| Check now · What needs me · Reports | ✓                      | ✓                  | ✓                       |
 
 ### 6.7 Tagging a bug with an existing tag and a new one
 
@@ -633,16 +633,16 @@ A Stakeholder opening the same menu sees both tags, and "Add tag… (not allowed
 These items need several calls, or an agent, today. Each is worth a kernel requirement, so that every menu item
 is one call.
 
-| Item | Today | Proposed verb |
-|---|---|---|
-| New rule… | `id next-rule ‹prefix› ‹DOMAIN›`, write the heading and text into the rule document, register it in `rules/rules.md`, `journal append` | `catalyst rule new ‹doc› ‹DOMAIN› --title ‹t› --text ‹…›` |
-| Retire a rule… | Edit its status marker to 🗑 in place, `journal append` | `catalyst rule retire ‹id› --replaced-by ‹id›` |
-| New domain… | Write `rules/domains/‹prefix›-‹CODE›-….md`, register it in `domains.md`, `journal append` | `catalyst domain new ‹CODE› --title ‹t›` |
-| Roadmap add / update / merge / remove; show backlog; kb-import / classify / build | Agent procedures (`agent run ‹command›`), needing an agent configured | Kept as agent runs: the menu shows "Run with my agent" and greys out when no agent is recorded |
-| Revert an unrecorded commit | git | Kept outside catalyst |
-| Accept / Reject a decision with its Decided fields | `edit`, then `status set` | `status set` could fill `Decided` and `Decided by` for `ADR` |
-| Tag an object with an existing or new tag | Nothing: catalyst has no tags | `catalyst tag …` ([§7.1](#71-tags-the-proposed-kernel-model)) |
-| A module placing its commands on tree nodes | Nothing: the host keeps a small table by command name | An optional `menus:` in `module.yaml` (node kind, type, label), served by `spec --json`, read by the registry |
+| Item                                                                              | Today                                                                                                                                  | Proposed verb                                                                                                 |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| New rule…                                                                         | `id next-rule ‹prefix› ‹DOMAIN›`, write the heading and text into the rule document, register it in `rules/rules.md`, `journal append` | `catalyst rule new ‹doc› ‹DOMAIN› --title ‹t› --text ‹…›`                                                     |
+| Retire a rule…                                                                    | Edit its status marker to 🗑 in place, `journal append`                                                                                 | `catalyst rule retire ‹id› --replaced-by ‹id›`                                                                |
+| New domain…                                                                       | Write `rules/domains/‹prefix›-‹CODE›-….md`, register it in `domains.md`, `journal append`                                              | `catalyst domain new ‹CODE› --title ‹t›`                                                                      |
+| Roadmap add / update / merge / remove; show backlog; kb-import / classify / build | Agent procedures (`agent run ‹command›`), needing an agent configured                                                                  | Kept as agent runs: the menu shows "Run with my agent" and greys out when no agent is recorded                |
+| Revert an unrecorded commit                                                       | git                                                                                                                                    | Kept outside catalyst                                                                                         |
+| Accept / Reject a decision with its Decided fields                                | `edit`, then `status set`                                                                                                              | `status set` could fill `Decided` and `Decided by` for `ADR`                                                  |
+| Tag an object with an existing or new tag                                         | Nothing: catalyst has no tags                                                                                                          | `catalyst tag …` ([§7.1](#71-tags-the-proposed-kernel-model))                                                 |
+| A module placing its commands on tree nodes                                       | Nothing: the host keeps a small table by command name                                                                                  | An optional `menus:` in `module.yaml` (node kind, type, label), served by `spec --json`, read by the registry |
 
 ### 7.1 Tags: the proposed kernel model
 
@@ -670,16 +670,16 @@ people's tagging of one file a merge conflict. Instead:
 
 **Proposed verbs** (each writing verb signed, journaled, `--intent`, `--json`, `--preview`):
 
-| Verb | What it does |
-|---|---|
-| `catalyst tag list [--json]` | Every tag: name, label, colour, description, how many objects carry it, retired or not |
-| `catalyst tag show <id> [--json]` | One object's tags (also in `view --json` and `graph --json` as `tags`) |
+| Verb                                                                                      | What it does                                                                                     |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `catalyst tag list [--json]`                                                              | Every tag: name, label, colour, description, how many objects carry it, retired or not           |
+| `catalyst tag show <id> [--json]`                                                         | One object's tags (also in `view --json` and `graph --json` as `tags`)                           |
 | `catalyst tag add <tag> <id>… [--create [--label <l>] [--color <c>] [--description <d>]]` | Tags objects; `--create` defines the tag first when it does not exist, in the same journal entry |
-| `catalyst tag remove <tag> <id>…` | Untags them |
-| `catalyst tag new <tag> [--label] [--color] [--description]` | Defines a tag without applying it |
-| `catalyst tag edit <tag> [--label] [--color] [--description]` | Changes how a tag is shown (its name never changes) |
-| `catalyst tag retire <tag>` | Retires it: kept, shown, no longer applied |
-| `catalyst list <type\|all> --tag <tag>` | Lists only the objects carrying the tag |
+| `catalyst tag remove <tag> <id>…`                                                         | Untags them                                                                                      |
+| `catalyst tag new <tag> [--label] [--color] [--description]`                              | Defines a tag without applying it                                                                |
+| `catalyst tag edit <tag> [--label] [--color] [--description]`                             | Changes how a tag is shown (its name never changes)                                              |
+| `catalyst tag retire <tag>`                                                               | Retires it: kept, shown, no longer applied                                                       |
+| `catalyst list <type\|all> --tag <tag>`                                                   | Lists only the objects carrying the tag                                                          |
 
 **`check`:** an event naming an object that does not resolve (a warning: the object may be gone); applying a
 retired or undefined tag (an error); a malformed line (an error). `serve` answers `GET tags` and adds `tags` to
@@ -695,8 +695,8 @@ Stakeholders get no grant by default.
 
 Columns: **PO** Product Owner · **SM** Scrum Master · **TL** Tech Lead · **Dev** Developer · **QA** · **SH**
 Stakeholder · **RM** Release Manager · **Cur** Knowledge Curator · **Adm** Admin and Criterion Admin · **J** the
-single-user jōshi (duke and duchess are the same role). ✓ allowed · — refused · *own* only the artifact's
-owner · *role* only holders of the gate's role (never the version's author; the jōshi always).
+single-user jōshi (duke and duchess are the same role). ✓ allowed · — refused · _own_ only the artifact's
+owner · _role_ only holders of the gate's role (never the version's author; the jōshi always).
 
 **Origin** ([§3.5](#35-kernel-items-and-module-items)): **K** kernel · **K/M** kernel verb on a module's type or
 with a module's command grant (offered only when a module declares it) · **M:SE** / **M:KB** the
@@ -709,43 +709,43 @@ default. In a single-user criterion only the J column exists.
 
 ### 8.1 Unset folder
 
-| Item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Install catalyst here | `init …` | K | none (the installer) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Install for just me | `init … --mode ‹m›` | K | none (becomes the jōshi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Join a shared criterion | `share join` / `open` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Item                    | Command               | Origin | Grant                    | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| ----------------------- | --------------------- | ------ | ------------------------ | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Install catalyst here   | `init …`              | K      | none (the installer)     | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Install for just me     | `init … --mode ‹m›`   | K      | none (becomes the jōshi) | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Join a shared criterion | `share join` / `open` | K      | none                     | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
 
 ### 8.2 Deployment
 
-| Item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Check now | `check` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| What needs me | `inbox` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Publish my changes | `share push -m … [--yes]` | K | `share` | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
-| Bring in changes | `share pull` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Share this criterion | `share create ‹url› [--protect] --yes` | K | `share` | — | — | — | — | — | — | ✓ | — | ✓ | ✓¹ |
-| Upgrade catalyst | `sync plan` / `sync apply` | K | `sync-framework` | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
-| Modules: list, releases, verify | `module list\|available\|verify` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Modules: install, upgrade | `module install\|upgrade` | K | `sync-framework` | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
-| Migrations: what am I behind on | `migrate` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Migrations: apply, decline | `migrate --apply\|--decline` | K | `sync-framework` | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
-| Reports: usage, audit, badge | `report` · `audit --html` · `badge` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Gates: rules, proposals | `gate --rules\|--proposals` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Gates: make required | `gate --protect --yes` | K | none in catalyst (the provider decides) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Landing: show | `landing show` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Landing: choose policy | `landing init --policy ‹p›` | K | `share` + admin | — | — | — | — | — | — | — | — | ✓ | ✓ |
-| Identity: status, who am I | `identity status\|whoami` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Identity: sign in, sign out | `identity login\|logout` | K | none (multi-user only) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| Identity: make single-user | `identity single --mode ‹m›` | K | `cmd:*` | — | — | — | — | — | — | — | — | ✓ | ✓² |
-| Identity: move to multi-user | `identity multi [--issuer]` | K | the jōshi | — | — | — | — | — | — | — | — | — | ✓ |
-| Identity: rebind to this machine | `identity rebind [--new-account]` | K | the jōshi | — | — | — | — | — | — | — | — | — | ✓ |
-| Run with my agent ‹command› | `agent run ‹command›` | K/M | that command's grant | ³ | ³ | ³ | ³ | ³ | ³ | ³ | ³ | ✓ | ✓ |
-| Analyse code | `analysis start …` | K | `run-analysis` | — | — | ✓ | ✓ | — | — | — | — | ✓ | ✓ |
-| Regenerate indexes | `index regen` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Repair back-references | `repair derived` | K | `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Pin journal blobs | `journal pin [--share]` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Install commit hook | `hook install --yes` | K | none (machine) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Open Studio, where, runtime | `serve --local` · `where` · `runtime status` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Item                             | Command                                      | Origin | Grant                                   | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| -------------------------------- | -------------------------------------------- | ------ | --------------------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Check now                        | `check`                                      | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| What needs me                    | `inbox`                                      | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Publish my changes               | `share push -m … [--yes]`                    | K      | `share`                                 | —   | —   | —   | —   | —   | —   | ✓   | —   | ✓   | ✓   |
+| Bring in changes                 | `share pull`                                 | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Share this criterion             | `share create ‹url› [--protect] --yes`       | K      | `share`                                 | —   | —   | —   | —   | —   | —   | ✓   | —   | ✓   | ✓¹  |
+| Upgrade catalyst                 | `sync plan` / `sync apply`                   | K      | `sync-framework`                        | —   | —   | —   | —   | —   | —   | ✓   | —   | ✓   | ✓   |
+| Modules: list, releases, verify  | `module list\|available\|verify`             | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Modules: install, upgrade        | `module install\|upgrade`                    | K      | `sync-framework`                        | —   | —   | —   | —   | —   | —   | ✓   | —   | ✓   | ✓   |
+| Migrations: what am I behind on  | `migrate`                                    | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Migrations: apply, decline       | `migrate --apply\|--decline`                 | K      | `sync-framework`                        | —   | —   | —   | —   | —   | —   | ✓   | —   | ✓   | ✓   |
+| Reports: usage, audit, badge     | `report` · `audit --html` · `badge`          | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Gates: rules, proposals          | `gate --rules\|--proposals`                  | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Gates: make required             | `gate --protect --yes`                       | K      | none in catalyst (the provider decides) | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Landing: show                    | `landing show`                               | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Landing: choose policy           | `landing init --policy ‹p›`                  | K      | `share` + admin                         | —   | —   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Identity: status, who am I       | `identity status\|whoami`                    | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Identity: sign in, sign out      | `identity login\|logout`                     | K      | none (multi-user only)                  | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | —   |
+| Identity: make single-user       | `identity single --mode ‹m›`                 | K      | `cmd:*`                                 | —   | —   | —   | —   | —   | —   | —   | —   | ✓   | ✓²  |
+| Identity: move to multi-user     | `identity multi [--issuer]`                  | K      | the jōshi                               | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✓   |
+| Identity: rebind to this machine | `identity rebind [--new-account]`            | K      | the jōshi                               | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✓   |
+| Run with my agent ‹command›      | `agent run ‹command›`                        | K/M    | that command's grant                    | ³   | ³   | ³   | ³   | ³   | ³   | ³   | ³   | ✓   | ✓   |
+| Analyse code                     | `analysis start …`                           | K      | `run-analysis`                          | —   | —   | ✓   | ✓   | —   | —   | —   | —   | ✓   | ✓   |
+| Regenerate indexes               | `index regen`                                | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Repair back-references           | `repair derived`                             | K      | `create`                                | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| Pin journal blobs                | `journal pin [--share]`                      | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Install commit hook              | `hook install --yes`                         | K      | none (machine)                          | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Open Studio, where, runtime      | `serve --local` · `where` · `runtime status` | K      | none                                    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
 
 1. Through git only: a single-user criterion is never served.
 2. On a single-user criterion, `identity single` only changes the title (duke, duchess, jōshi).
@@ -753,68 +753,68 @@ default. In a single-user criterion only the J column exists.
 
 ### 8.3 Groups
 
-| Group · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Needs you · Refresh | `inbox` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Work · New ‹work type› | `new ‹TYPE› …` | K/M | `create` (or `create-‹type›`) | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Work · Show backlog | `backlog` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Work · Roadmaps ▸ add, update, merge, remove | `agent run roadmap …` | M:SE | `roadmap` | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ |
-| Governance · New rule, new domain | §7 (composed) | K+ | `create` + `journal` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Governance · Definitions ▸ list | `definition list` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Governance · Definitions ▸ migrate | `definition migrate …` | K | `migrate-definition` | — | — | ✓ | — | — | — | — | — | ✓ | ✓ |
-| Record · Show, verify journal | `journal show\|verify` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Record · Snapshot at a time | `journal restore ‹ts› ‹dir›` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Group · item                                 | Command                      | Origin | Grant                         | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| -------------------------------------------- | ---------------------------- | ------ | ----------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Needs you · Refresh                          | `inbox`                      | K      | none                          | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Work · New ‹work type›                       | `new ‹TYPE› …`               | K/M    | `create` (or `create-‹type›`) | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| Work · Show backlog                          | `backlog`                    | K      | none                          | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Work · Roadmaps ▸ add, update, merge, remove | `agent run roadmap …`        | M:SE   | `roadmap`                     | ✓   | ✓   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Governance · New rule, new domain            | §7 (composed)                | K+     | `create` + `journal`          | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| Governance · Definitions ▸ list              | `definition list`            | K      | none                          | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Governance · Definitions ▸ migrate           | `definition migrate …`       | K      | `migrate-definition`          | —   | —   | ✓   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Record · Show, verify journal                | `journal show\|verify`       | K      | none                          | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Record · Snapshot at a time                  | `journal restore ‹ts› ‹dir›` | K      | none                          | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
 
 ### 8.4 Needs you: attention items
 
-| Kind · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| any · Open the entity | `view {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| any · Tags ▸ add, create, remove (on the entity) | `tag add\|remove ‹tag› {entity} [--create]` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| `unrecorded-commit` · Adopt | `journal adopt {sha}` | K | `journal` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| `unrecorded-change` · Record | `journal append --command ‹cmd› …` | K | that command's grant | ⁴ | ⁴ | ⁴ | ⁴ | ⁴ | — | ⁴ | ⁴ | ✓ | ✓ |
-| `reconciliation` · Accept, accept with edits, reject | `reconcile {case} accept\|accept-with-edits\|reject` | K | `reconcile` + level `full` | — | — | ✓ | — | — | — | ✓ | — | ✓ | ✓ |
-| `reconciliation` · Propose a resolution, close | `reconcile {case} propose\|close` | K | `reconcile` + level `propose` | —⁵ | —⁵ | ✓ | —⁵ | —⁵ | — | ✓ | — | ✓ | ✓ |
-| `proposal` · Try accepting | `try --proposal {case}` | K | none (nothing kept) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `proposal` · Accept, reject | `reconcile {case} accept\|reject` | K | `reconcile` + `full`; never the proposal's author | — | — | ✓ | — | — | — | ✓ | — | ✓ | ✓⁶ |
-| `proposal` · Approve the proposed version | `approve {case} --gate ‹g›` | K | `status` + gate role | *role* | *role* | *role* | *role* | *role* | — | — | — | *role* | ✓⁶ |
-| `analysis` · Status | `analysis status {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `analysis` · Decide, close, abandon | `analysis decide\|close\|abandon {id} …` | K | `run-analysis` | — | — | ✓ | ✓ | — | — | — | — | ✓ | ✓ |
-| `approval` · Approve | `approve {id} --gate ‹g›` | K | `status` + gate role | *role* | *role* | *role* | *role* | *role* | — | — | — | *role* | ✓⁶ |
-| `approval` · Show approvals | `approvals {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `overdue` · Move to ‹state› | `status set {id} ‹state›` | K | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| `overdue` · Set a new date | `edit {id} --field ‹Due›=‹date›` | K | `create` (own entity, unless admin) | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| `merge-proposal` · Confirm | `status set {artifact} ‹to›` | K | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| `merge-proposal` · Decline | `gate --decline {merge} {artifact}` | K | the artifact's owner | *own* | *own* | *own* | *own* | *own* | *own* | *own* | *own* | *own* | ✓ |
+| Kind · item                                          | Command                                              | Origin | Grant                                             | PO     | SM     | TL     | Dev    | QA     | SH    | RM    | Cur   | Adm    | J   |
+| ---------------------------------------------------- | ---------------------------------------------------- | ------ | ------------------------------------------------- | ------ | ------ | ------ | ------ | ------ | ----- | ----- | ----- | ------ | --- |
+| any · Open the entity                                | `view {id}`                                          | K      | none                                              | ✓      | ✓      | ✓      | ✓      | ✓      | ✓     | ✓     | ✓     | ✓      | ✓   |
+| any · Tags ▸ add, create, remove (on the entity)     | `tag add\|remove ‹tag› {entity} [--create]`          | K+     | `tag` (proposed)                                  | ✓      | ✓      | ✓      | ✓      | ✓      | —     | —     | ✓     | ✓      | ✓   |
+| `unrecorded-commit` · Adopt                          | `journal adopt {sha}`                                | K      | `journal`                                         | ✓      | ✓      | ✓      | ✓      | ✓      | —     | —     | —     | ✓      | ✓   |
+| `unrecorded-change` · Record                         | `journal append --command ‹cmd› …`                   | K      | that command's grant                              | ⁴      | ⁴      | ⁴      | ⁴      | ⁴      | —     | ⁴     | ⁴     | ✓      | ✓   |
+| `reconciliation` · Accept, accept with edits, reject | `reconcile {case} accept\|accept-with-edits\|reject` | K      | `reconcile` + level `full`                        | —      | —      | ✓      | —      | —      | —     | ✓     | —     | ✓      | ✓   |
+| `reconciliation` · Propose a resolution, close       | `reconcile {case} propose\|close`                    | K      | `reconcile` + level `propose`                     | —⁵     | —⁵     | ✓      | —⁵     | —⁵     | —     | ✓     | —     | ✓      | ✓   |
+| `proposal` · Try accepting                           | `try --proposal {case}`                              | K      | none (nothing kept)                               | ✓      | ✓      | ✓      | ✓      | ✓      | ✓     | ✓     | ✓     | ✓      | ✓   |
+| `proposal` · Accept, reject                          | `reconcile {case} accept\|reject`                    | K      | `reconcile` + `full`; never the proposal's author | —      | —      | ✓      | —      | —      | —     | ✓     | —     | ✓      | ✓⁶  |
+| `proposal` · Approve the proposed version            | `approve {case} --gate ‹g›`                          | K      | `status` + gate role                              | _role_ | _role_ | _role_ | _role_ | _role_ | —     | —     | —     | _role_ | ✓⁶  |
+| `analysis` · Status                                  | `analysis status {id}`                               | K      | none                                              | ✓      | ✓      | ✓      | ✓      | ✓      | ✓     | ✓     | ✓     | ✓      | ✓   |
+| `analysis` · Decide, close, abandon                  | `analysis decide\|close\|abandon {id} …`             | K      | `run-analysis`                                    | —      | —      | ✓      | ✓      | —      | —     | —     | —     | ✓      | ✓   |
+| `approval` · Approve                                 | `approve {id} --gate ‹g›`                            | K      | `status` + gate role                              | _role_ | _role_ | _role_ | _role_ | _role_ | —     | —     | —     | _role_ | ✓⁶  |
+| `approval` · Show approvals                          | `approvals {id}`                                     | K      | none                                              | ✓      | ✓      | ✓      | ✓      | ✓      | ✓     | ✓     | ✓     | ✓      | ✓   |
+| `overdue` · Move to ‹state›                          | `status set {id} ‹state›`                            | K      | `status`                                          | ✓      | ✓      | ✓      | ✓      | ✓      | —     | —     | —     | ✓      | ✓   |
+| `overdue` · Set a new date                           | `edit {id} --field ‹Due›=‹date›`                     | K      | `create` (own entity, unless admin)               | ✓      | —      | ✓      | ✓      | ✓      | —     | —     | —     | ✓      | ✓   |
+| `merge-proposal` · Confirm                           | `status set {artifact} ‹to›`                         | K      | `status`                                          | ✓      | ✓      | ✓      | ✓      | ✓      | —     | —     | —     | ✓      | ✓   |
+| `merge-proposal` · Decline                           | `gate --decline {merge} {artifact}`                  | K      | the artifact's owner                              | _own_  | _own_  | _own_  | _own_  | _own_  | _own_ | _own_ | _own_ | _own_  | ✓   |
 
 - ⁴ Whoever holds the grant of the command the change was made for.
 - ⁵ These roles hold the reconciliation level `propose` but not `cmd:reconcile`, so catalyst refuses them as the
-   code stands (cheat sheet Part 4, "What the mapping shows").
+  code stands (cheat sheet Part 4, "What the mapping shows").
 - ⁶ The jōshi's own approval and acceptance count (law L4's single-user exception).
 
 ### 8.5 Roadmaps
 
-| Node · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Section · Add a roadmap | `agent run roadmap add …` | M:SE | `roadmap` | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ |
-| Section · Show backlog | `agent run show-backlog` | M:SE | `show-backlog` | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ |
-| Group · Update, merge, remove | `agent run roadmap update\|merge\|remove …` | M:SE | `roadmap` | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ |
-| Row · Open | `view {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Row · Tags ▸ add, create, remove | `tag add\|remove ‹tag› {id} [--create]` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Row · Start work: new requirement | `new REQ --field Feature={id} --command /create-req` | K/M (SE) | `create-req` or `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
+| Node · item                       | Command                                              | Origin   | Grant                    | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| --------------------------------- | ---------------------------------------------------- | -------- | ------------------------ | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Section · Add a roadmap           | `agent run roadmap add …`                            | M:SE     | `roadmap`                | ✓   | ✓   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Section · Show backlog            | `agent run show-backlog`                             | M:SE     | `show-backlog`           | ✓   | ✓   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Group · Update, merge, remove     | `agent run roadmap update\|merge\|remove …`          | M:SE     | `roadmap`                | ✓   | ✓   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Row · Open                        | `view {id}`                                          | K        | none                     | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Row · Tags ▸ add, create, remove  | `tag add\|remove ‹tag› {id} [--create]`              | K+       | `tag` (proposed)         | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | ✓   | ✓   | ✓   |
+| Row · Start work: new requirement | `new REQ --field Feature={id} --command /create-req` | K/M (SE) | `create-req` or `create` | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
 
 ### 8.6 Type folders and phase folders
 
-| Item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| New ‹Type› (kernel and most module types) | `new ‹TYPE› …` | K/M | `create` or `create-‹type›` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| New Bug / Requirement / Test / Feature / Step / Decision | `new ‹TYPE› … --command /create-‹type›` | K/M (SE) | the module's command or `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| New Knowledge base / Build | `new KB\|KBUILD … --command /kb-setup\|/kb-build` | K/M (KB) | `kb-setup` / `kb-build` only | — | — | — | — | — | — | — | ✓ | ✓ | ✓ |
-| List with a filter | `list ‹TYPE› --filter …` | K/M | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Tag all in this folder | `tag add ‹tag› ‹ids…› [--create]` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| List what carries a tag | `list ‹TYPE› --tag ‹tag›` | K+ | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Freeze this type | `freeze ‹TYPE›` | K/M | `freeze` | — | — | ✓ | — | — | — | — | — | ✓ | ✓ |
-| Definition ▸ migrate | `definition migrate ‹type› ‹v›` | K | `migrate-definition` | — | — | ✓ | — | — | — | — | — | ✓ | ✓ |
+| Item                                                     | Command                                           | Origin   | Grant                            | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| -------------------------------------------------------- | ------------------------------------------------- | -------- | -------------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| New ‹Type› (kernel and most module types)                | `new ‹TYPE› …`                                    | K/M      | `create` or `create-‹type›`      | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| New Bug / Requirement / Test / Feature / Step / Decision | `new ‹TYPE› … --command /create-‹type›`           | K/M (SE) | the module's command or `create` | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| New Knowledge base / Build                               | `new KB\|KBUILD … --command /kb-setup\|/kb-build` | K/M (KB) | `kb-setup` / `kb-build` only     | —   | —   | —   | —   | —   | —   | —   | ✓   | ✓   | ✓   |
+| List with a filter                                       | `list ‹TYPE› --filter …`                          | K/M      | none                             | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Tag all in this folder                                   | `tag add ‹tag› ‹ids…› [--create]`                 | K+       | `tag` (proposed)                 | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | ✓   | ✓   | ✓   |
+| List what carries a tag                                  | `list ‹TYPE› --tag ‹tag›`                         | K+       | none                             | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Freeze this type                                         | `freeze ‹TYPE›`                                   | K/M      | `freeze`                         | —   | —   | ✓   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Definition ▸ migrate                                     | `definition migrate ‹type› ‹v›`                   | K        | `migrate-definition`             | —   | —   | ✓   | —   | —   | —   | —   | —   | ✓   | ✓   |
 
 ### 8.7 Entities (every type)
 
@@ -822,107 +822,107 @@ On a module's type every item here is really **K/M**: the verb is the kernel's, 
 guards and reference fields are the module's (graph `--json`). On the kernel's own types (`RECON`, `WORKFLOW`,
 `ANALYSIS`), on rules and on domains, they are **K**.
 
-| Item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Open, impact, history | `view` · `impact` · `journal show --artifact … --content` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Tags ▸ see this object's tags | `tag show {id}` | K+ | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Tags ▸ add an existing tag | `tag add ‹tag› {id}` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Tags ▸ create a new tag and add it | `tag add ‹tag› {id} --create [--label --color]` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Tags ▸ remove | `tag remove ‹tag› {id}` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Move to ‹state› | `status set {id} ‹state›` | K | `status` (+ gates, governing workflow's role) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Move to ‹state› (force) | `status set {id} ‹state› --force` | K | `status`; offered to admins only | — | — | — | — | — | — | — | — | ✓ | ✓ |
-| Edit field or section | `edit {id} --field\|--section …` | K | `create`; non-admins only their own entities, a linked one as a proposal | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Rename | `rename {id} --title ‹t›` | K | `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Link, unlink | `link\|unlink {id} ‹Field› ‹ids›` | K | `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Propose a change | `propose {id} --from ‹file›` | K | `reconcile` + level `propose` | —⁵ | —⁵ | ✓ | —⁵ | —⁵ | — | ✓ | — | ✓ | ✓ |
-| Approve under ‹gate› | `approve {id} --gate ‹g›` | K | `status` + gate role | *role* | *role* | *role* | *role* | *role* | — | — | — | *role* | ✓⁶ |
-| Approvals | `approvals {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Restore to a version | `restore {id} --to ‹…›` | K | `journal-restore` (alias of `journal`) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Freeze | `freeze {id}` | K | `freeze` | — | — | ✓ | — | — | — | — | — | ✓ | ✓ |
-| Try a change first | `try ‹verb› …` / `--preview` | K | none (nothing kept) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Item                               | Command                                                   | Origin | Grant                                                                    | PO     | SM     | TL     | Dev    | QA     | SH  | RM  | Cur | Adm    | J   |
+| ---------------------------------- | --------------------------------------------------------- | ------ | ------------------------------------------------------------------------ | ------ | ------ | ------ | ------ | ------ | --- | --- | --- | ------ | --- |
+| Open, impact, history              | `view` · `impact` · `journal show --artifact … --content` | K      | none                                                                     | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
+| Tags ▸ see this object's tags      | `tag show {id}`                                           | K+     | none                                                                     | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
+| Tags ▸ add an existing tag         | `tag add ‹tag› {id}`                                      | K+     | `tag` (proposed)                                                         | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | ✓   | ✓      | ✓   |
+| Tags ▸ create a new tag and add it | `tag add ‹tag› {id} --create [--label --color]`           | K+     | `tag` (proposed)                                                         | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | ✓   | ✓      | ✓   |
+| Tags ▸ remove                      | `tag remove ‹tag› {id}`                                   | K+     | `tag` (proposed)                                                         | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | ✓   | ✓      | ✓   |
+| Move to ‹state›                    | `status set {id} ‹state›`                                 | K      | `status` (+ gates, governing workflow's role)                            | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Move to ‹state› (force)            | `status set {id} ‹state› --force`                         | K      | `status`; offered to admins only                                         | —      | —      | —      | —      | —      | —   | —   | —   | ✓      | ✓   |
+| Edit field or section              | `edit {id} --field\|--section …`                          | K      | `create`; non-admins only their own entities, a linked one as a proposal | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Rename                             | `rename {id} --title ‹t›`                                 | K      | `create`                                                                 | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Link, unlink                       | `link\|unlink {id} ‹Field› ‹ids›`                         | K      | `create`                                                                 | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Propose a change                   | `propose {id} --from ‹file›`                              | K      | `reconcile` + level `propose`                                            | —⁵     | —⁵     | ✓      | —⁵     | —⁵     | —   | ✓   | —   | ✓      | ✓   |
+| Approve under ‹gate›               | `approve {id} --gate ‹g›`                                 | K      | `status` + gate role                                                     | _role_ | _role_ | _role_ | _role_ | _role_ | —   | —   | —   | _role_ | ✓⁶  |
+| Approvals                          | `approvals {id}`                                          | K      | none                                                                     | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
+| Restore to a version               | `restore {id} --to ‹…›`                                   | K      | `journal-restore` (alias of `journal`)                                   | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Freeze                             | `freeze {id}`                                             | K      | `freeze`                                                                 | —      | —      | ✓      | —      | —      | —   | —   | —   | ✓      | ✓   |
+| Try a change first                 | `try ‹verb› …` / `--preview`                              | K      | none (nothing kept)                                                      | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
 
 ### 8.8 Entities: type-specific items
 
-| Type · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| REQ, BUG · New step | `new STEP --field Parent={id} --command /create-step` | K/M (SE) | `create-step` or `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| REQ, rule · New test | `new TEST … --command /create-test` | K/M (SE) | `create-test` or `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| REQ · Complete, abandon | `status set {id} Completed\|Abandoned` | K/M (SE) | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| BUG · Fixed, close, won't fix, reopen | `status set {id} Fixed\|Closed\|WontFix\|Open` | K/M (SE) | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| STEP · Start, done, abandon | `status set {id} in-progress\|done\|abandoned` | K/M (SE) | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| TEST · Passing, failing, disable | `status set {id} Passing\|Failing\|Disabled` | K/M (SE) | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| FEAT · Start work: new requirement | `new REQ --field Feature={id} --command /create-req` | K/M (SE) | `create-req` or `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| FEAT · Triage | `status set {id} Triaged` | K/M (SE) | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| ADR · Accept, reject | `edit {id} --field Decided…` + `status set {id} Accepted\|Rejected` | K/M (SE) | `create` + `status` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| ADR · Supersede | `new ADR --field Supersedes={id} --command /create-adr` | K/M (SE) | `create-adr` or `create` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| HK · Complete | `status set {id} Completed` | K/M (SE) | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| WORKFLOW · Activate, deprecate | `status set {id} Active\|Deprecated` | K | `status` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| RECON · Accept, accept with edits, reject | `reconcile {id} …` | K | `reconcile` + `full` | — | — | ✓ | — | — | — | ✓ | — | ✓ | ✓ |
-| RECON · Propose, close | `reconcile {id} propose\|close` | K | `reconcile` + `propose` | —⁵ | —⁵ | ✓ | —⁵ | —⁵ | — | ✓ | — | ✓ | ✓ |
-| ANALYSIS · Status | `analysis status {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| ANALYSIS · Record, diff, reconcile, decide, close, abandon | `analysis … {id}` | K | `run-analysis` | — | — | ✓ | ✓ | — | — | — | — | ✓ | ✓ |
-| KB, KSOURCE · Import, classify, build | `agent run kb-import\|kb-classify\|kb-build …` | M:KB | `kb-*` | — | — | — | — | — | — | — | ✓ | ✓ | ✓ |
-| Nested entity · Open parent | `view {parent}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Type · item                                                | Command                                                             | Origin   | Grant                     | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- | -------- | ------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| REQ, BUG · New step                                        | `new STEP --field Parent={id} --command /create-step`               | K/M (SE) | `create-step` or `create` | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| REQ, rule · New test                                       | `new TEST … --command /create-test`                                 | K/M (SE) | `create-test` or `create` | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| REQ · Complete, abandon                                    | `status set {id} Completed\|Abandoned`                              | K/M (SE) | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| BUG · Fixed, close, won't fix, reopen                      | `status set {id} Fixed\|Closed\|WontFix\|Open`                      | K/M (SE) | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| STEP · Start, done, abandon                                | `status set {id} in-progress\|done\|abandoned`                      | K/M (SE) | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| TEST · Passing, failing, disable                           | `status set {id} Passing\|Failing\|Disabled`                        | K/M (SE) | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| FEAT · Start work: new requirement                         | `new REQ --field Feature={id} --command /create-req`                | K/M (SE) | `create-req` or `create`  | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| FEAT · Triage                                              | `status set {id} Triaged`                                           | K/M (SE) | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| ADR · Accept, reject                                       | `edit {id} --field Decided…` + `status set {id} Accepted\|Rejected` | K/M (SE) | `create` + `status`       | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| ADR · Supersede                                            | `new ADR --field Supersedes={id} --command /create-adr`             | K/M (SE) | `create-adr` or `create`  | ✓   | —   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| HK · Complete                                              | `status set {id} Completed`                                         | K/M (SE) | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| WORKFLOW · Activate, deprecate                             | `status set {id} Active\|Deprecated`                                | K        | `status`                  | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| RECON · Accept, accept with edits, reject                  | `reconcile {id} …`                                                  | K        | `reconcile` + `full`      | —   | —   | ✓   | —   | —   | —   | ✓   | —   | ✓   | ✓   |
+| RECON · Propose, close                                     | `reconcile {id} propose\|close`                                     | K        | `reconcile` + `propose`   | —⁵  | —⁵  | ✓   | —⁵  | —⁵  | —   | ✓   | —   | ✓   | ✓   |
+| ANALYSIS · Status                                          | `analysis status {id}`                                              | K        | none                      | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| ANALYSIS · Record, diff, reconcile, decide, close, abandon | `analysis … {id}`                                                   | K        | `run-analysis`            | —   | —   | ✓   | ✓   | —   | —   | —   | —   | ✓   | ✓   |
+| KB, KSOURCE · Import, classify, build                      | `agent run kb-import\|kb-classify\|kb-build …`                      | M:KB     | `kb-*`                    | —   | —   | —   | —   | —   | —   | —   | ✓   | ✓   | ✓   |
+| Nested entity · Open parent                                | `view {parent}`                                                     | K        | none                      | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
 
 ### 8.9 Rules and domains
 
-| Node · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Rule document · New rule | §7 (`id next-rule` + edit + `journal append`) | K+ | `create` + `journal` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Rule document · Propose a change | `propose ‹rule id› --from ‹file›` | K | `reconcile` + `propose` | —⁵ | —⁵ | ✓ | —⁵ | —⁵ | — | ✓ | — | ✓ | ✓ |
-| Rule · Open, impact, history | `view` · `impact` · `journal show …` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Rule · Tags ▸ add, create, remove | `tag add\|remove ‹tag› {id} [--create]` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Rule · Propose a change | `propose {id} --from ‹file›` | K | `reconcile` + `propose` | —⁵ | —⁵ | ✓ | —⁵ | —⁵ | — | ✓ | — | ✓ | ✓ |
-| Rule · Approve under ‹gate› | `approve {id} --gate ‹g›` | K | `status` + gate role | *role* | *role* | *role* | *role* | *role* | — | — | — | *role* | ✓⁶ |
-| Rule · Approvals | `approvals {id}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Rule · New requirement, bug, test for it | `new REQ\|BUG\|TEST --field Targets={id} --command …` | K/M (SE) | `create` or `create-‹type›` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Rule · Retire | §7 (edit marker + `journal append`) | K+ | `journal` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Domains · New domain | §7 (composed) | K+ | `create` + `journal` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Domain · Open, impact | `view {code}` · `impact {code}` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Domain · Tags ▸ add, create, remove | `tag add\|remove ‹tag› {code} [--create]` | K+ | `tag` (proposed) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Domain · New rule in it | §7, starting with `id next-rule ‹prefix› {code}` | K+ | `create` + `journal` | ✓ | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
+| Node · item                              | Command                                               | Origin   | Grant                       | PO     | SM     | TL     | Dev    | QA     | SH  | RM  | Cur | Adm    | J   |
+| ---------------------------------------- | ----------------------------------------------------- | -------- | --------------------------- | ------ | ------ | ------ | ------ | ------ | --- | --- | --- | ------ | --- |
+| Rule document · New rule                 | §7 (`id next-rule` + edit + `journal append`)         | K+       | `create` + `journal`        | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Rule document · Propose a change         | `propose ‹rule id› --from ‹file›`                     | K        | `reconcile` + `propose`     | —⁵     | —⁵     | ✓      | —⁵     | —⁵     | —   | ✓   | —   | ✓      | ✓   |
+| Rule · Open, impact, history             | `view` · `impact` · `journal show …`                  | K        | none                        | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
+| Rule · Tags ▸ add, create, remove        | `tag add\|remove ‹tag› {id} [--create]`               | K+       | `tag` (proposed)            | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | ✓   | ✓      | ✓   |
+| Rule · Propose a change                  | `propose {id} --from ‹file›`                          | K        | `reconcile` + `propose`     | —⁵     | —⁵     | ✓      | —⁵     | —⁵     | —   | ✓   | —   | ✓      | ✓   |
+| Rule · Approve under ‹gate›              | `approve {id} --gate ‹g›`                             | K        | `status` + gate role        | _role_ | _role_ | _role_ | _role_ | _role_ | —   | —   | —   | _role_ | ✓⁶  |
+| Rule · Approvals                         | `approvals {id}`                                      | K        | none                        | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
+| Rule · New requirement, bug, test for it | `new REQ\|BUG\|TEST --field Targets={id} --command …` | K/M (SE) | `create` or `create-‹type›` | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Rule · Retire                            | §7 (edit marker + `journal append`)                   | K+       | `journal`                   | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Domains · New domain                     | §7 (composed)                                         | K+       | `create` + `journal`        | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
+| Domain · Open, impact                    | `view {code}` · `impact {code}`                       | K        | none                        | ✓      | ✓      | ✓      | ✓      | ✓      | ✓   | ✓   | ✓   | ✓      | ✓   |
+| Domain · Tags ▸ add, create, remove      | `tag add\|remove ‹tag› {code} [--create]`             | K+       | `tag` (proposed)            | ✓      | ✓      | ✓      | ✓      | ✓      | —   | —   | ✓   | ✓      | ✓   |
+| Domain · New rule in it                  | §7, starting with `id next-rule ‹prefix› {code}`      | K+       | `create` + `journal`        | ✓      | —      | ✓      | ✓      | ✓      | —   | —   | —   | ✓      | ✓   |
 
 ### 8.10 Journal and backlog
 
-| Node · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Journal · Show, filter, verify, snapshot | `journal show\|verify\|restore` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Journal · Unrecorded commits | `unrecorded` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Journal · Pin blobs | `journal pin [--share]` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Journal · Adopt commits | `journal adopt ‹range›` | K | `journal` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Journal · Redact a blob | `journal redact ‹blob›` | K | `journal` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| Backlog · Show | `backlog` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Backlog · Refresh with my agent | `agent run show-backlog` | M:SE | `show-backlog` | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ |
+| Node · item                              | Command                         | Origin | Grant          | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| ---------------------------------------- | ------------------------------- | ------ | -------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Journal · Show, filter, verify, snapshot | `journal show\|verify\|restore` | K      | none           | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Journal · Unrecorded commits             | `unrecorded`                    | K      | none           | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Journal · Pin blobs                      | `journal pin [--share]`         | K      | none           | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Journal · Adopt commits                  | `journal adopt ‹range›`         | K      | `journal`      | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| Journal · Redact a blob                  | `journal redact ‹blob›`         | K      | `journal`      | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | —   | ✓   | ✓   |
+| Backlog · Show                           | `backlog`                       | K      | none           | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Backlog · Refresh with my agent          | `agent run show-backlog`        | M:SE   | `show-backlog` | ✓   | ✓   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
 
 ### 8.11 Users tree
 
-| Node · item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Users · Who am I, status | `identity whoami\|status` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Users · Sign in, sign out | `identity login\|logout` | K | none (multi-user only) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| Roles · Print the roles document | `role document` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| user, role, group · Change | `catalyst-users users\|roles\|groups …` | K | catalyst-users' admin (not a catalyst grant) | — | — | — | — | — | — | — | — | ✓⁷ | — |
-| The jōshi · Rebind, move to multi-user | `identity rebind` · `identity multi` | K | the jōshi | — | — | — | — | — | — | — | — | — | ✓ |
+| Node · item                            | Command                                 | Origin | Grant                                        | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| -------------------------------------- | --------------------------------------- | ------ | -------------------------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Users · Who am I, status               | `identity whoami\|status`               | K      | none                                         | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Users · Sign in, sign out              | `identity login\|logout`                | K      | none (multi-user only)                       | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | —   |
+| Roles · Print the roles document       | `role document`                         | K      | none                                         | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| user, role, group · Change             | `catalyst-users users\|roles\|groups …` | K      | catalyst-users' admin (not a catalyst grant) | —   | —   | —   | —   | —   | —   | —   | —   | ✓⁷  | —   |
+| The jōshi · Rebind, move to multi-user | `identity rebind` · `identity multi`    | K      | the jōshi                                    | —   | —   | —   | —   | —   | —   | —   | —   | —   | ✓   |
 
 - ⁷ The catalyst-users admin (`catalyst-admin`). A Criterion Admin manages only their criterion's group
-   (`catalyst-users criteria admins`).
+  (`catalyst-users criteria admins`).
 
 ### 8.12 Tags (every object node, and the deployment's "Manage tags…")
 
 Proposed ([§7.1](#71-tags-the-proposed-kernel-model)); the grant and its default holders are for the owner to
 decide. Object nodes: entities of every type, rules, domains, roadmap rows, and the entity of a Needs-you item.
 
-| Item | Command | Origin | Grant | PO | SM | TL | Dev | QA | SH | RM | Cur | Adm | J |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| See tags (description, tooltip, Tags ▸) | `tag show {id}` · `graph --json` | K+ | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| List all tags | `tag list` | K+ | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Filter the tree by a tag | `graph --json` (`tags`) · `list all --tag ‹tag›` | K | none | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Add an existing tag (one object or a selection) | `tag add ‹tag› ‹id…›` | K+ | `tag` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Create a new tag and add it | `tag add ‹tag› ‹id…› --create [--label --color --description]` | K+ | `tag` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Remove a tag | `tag remove ‹tag› ‹id…›` | K+ | `tag` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Define a tag without applying it | `tag new ‹tag› [--label --color --description]` | K+ | `tag` | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Change a tag's label, colour, description | `tag edit ‹tag› …` | K+ | `cmd:*` | — | — | — | — | — | — | — | — | ✓ | ✓ |
-| Retire a tag | `tag retire ‹tag›` | K+ | `cmd:*` | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| Item                                            | Command                                                        | Origin | Grant   | PO  | SM  | TL  | Dev | QA  | SH  | RM  | Cur | Adm | J   |
+| ----------------------------------------------- | -------------------------------------------------------------- | ------ | ------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| See tags (description, tooltip, Tags ▸)         | `tag show {id}` · `graph --json`                               | K+     | none    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| List all tags                                   | `tag list`                                                     | K+     | none    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Filter the tree by a tag                        | `graph --json` (`tags`) · `list all --tag ‹tag›`               | K      | none    | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   | ✓   |
+| Add an existing tag (one object or a selection) | `tag add ‹tag› ‹id…›`                                          | K+     | `tag`   | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | ✓   | ✓   | ✓   |
+| Create a new tag and add it                     | `tag add ‹tag› ‹id…› --create [--label --color --description]` | K+     | `tag`   | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | ✓   | ✓   | ✓   |
+| Remove a tag                                    | `tag remove ‹tag› ‹id…›`                                       | K+     | `tag`   | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | ✓   | ✓   | ✓   |
+| Define a tag without applying it                | `tag new ‹tag› [--label --color --description]`                | K+     | `tag`   | ✓   | ✓   | ✓   | ✓   | ✓   | —   | —   | ✓   | ✓   | ✓   |
+| Change a tag's label, colour, description       | `tag edit ‹tag› …`                                             | K+     | `cmd:*` | —   | —   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
+| Retire a tag                                    | `tag retire ‹tag›`                                             | K+     | `cmd:*` | —   | —   | —   | —   | —   | —   | —   | —   | ✓   | ✓   |
 
 The Knowledge Curator's ✓ assumes the knowledge-base module adds `tag` to its role, as a module may.
 
