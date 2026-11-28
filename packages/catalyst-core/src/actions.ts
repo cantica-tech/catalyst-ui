@@ -29,7 +29,40 @@ export type StudioAction =
   | { verb: "user-remove"; name: string; intent: string }
   | { verb: "user-assign-role"; name: string; role: string; intent: string }
   | { verb: "share-pull" }
-  | { verb: "share-push"; intent: string };
+  | { verb: "share-push"; intent: string }
+  // the tree's context menus (vscode-INSPECTOR-000004-UVqkd7cL, REQ-000124-UVqkd7cL)
+  | {
+      verb: "new";
+      /** The entity type: its prefix, name or folder. */
+      type: string;
+      title: string;
+      /** Field values by field name; a reference field takes comma-separated IDs. */
+      fields?: Record<string, string>;
+      intent: string;
+      tier?: string;
+      /** A module's creating command (`/create-bug`) for a type only it creates. */
+      command?: string;
+      forewarned?: boolean;
+    }
+  | { verb: "rename"; id: string; title: string; intent: string; forewarned?: boolean }
+  | {
+      verb: "edit";
+      id: string;
+      /** Plain fields by name (never ID, Name, Filename, Signed-off-by, Status: catalyst refuses them). */
+      fields?: Record<string, string>;
+      /** Section texts by heading. */
+      sections?: Record<string, string>;
+      intent: string;
+      forewarned?: boolean;
+    }
+  | { verb: "link" | "unlink"; id: string; field: string; ids: string[]; intent: string; forewarned?: boolean }
+  | { verb: "freeze" | "unfreeze"; item: string; intent: string }
+  | { verb: "analysis-close"; id: string }
+  | { verb: "analysis-abandon"; id: string; intent: string }
+  | { verb: "gate-decline"; merge: string; artifact: string; intent: string }
+  | { verb: "index-regen" }
+  | { verb: "repair-derived" }
+  | { verb: "journal-pin" };
 
 export class ActionError extends Error {}
 
@@ -52,6 +85,12 @@ const isName = (v: string) =>
   !v.startsWith("-") &&
   Array.from(v, (c) => c.charCodeAt(0)).every((code) => code >= 0x20);
 const GIT_USERNAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$/;
+/** An entity type as `catalyst new` takes it: a prefix (`BUG`), a name or a folder. */
+const TYPE = /^[A-Za-z][A-Za-z0-9 _-]{0,40}$/;
+/** A field's or a section's name: letters, digits, spaces and a little punctuation; never `=` (it ends the name). */
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9 _()/'-]{0,60}$/;
+/** What `freeze` takes: an entity ID, an entity type, a template name or a working-copy path. */
+const FREEZABLE = /^[A-Za-z][A-Za-z0-9 ._/-]{0,200}$/;
 /** A version of an entity: its Nth change (`#3`) or an ISO time (`2026-10-16T08:00:00Z`). */
 const VERSION = /^(#[1-9][0-9]{0,5}|\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?)$/;
 
@@ -105,7 +144,17 @@ function projectPath(value: unknown): string {
  * with `-`.
  */
 /** The actions catalyst's writing verbs make, which take `--forewarned` (catalyst >= 0.112.0, its design 31). */
-const FOREWARNABLE = new Set(["status-set", "reconcile", "restore", "approve"]);
+const FOREWARNABLE = new Set([
+  "status-set",
+  "reconcile",
+  "restore",
+  "approve",
+  "new",
+  "rename",
+  "edit",
+  "link",
+  "unlink",
+]);
 
 /**
  * The action's arguments; with `forewarned`, a writing verb's `--forewarned` (studio-SHELL-000029): catalyst tries
@@ -234,8 +283,219 @@ function verbArgs(action: unknown): string[] {
     case "share-push":
       // the host's dialog, showing this command, is the person's yes (law L3)
       return ["share", "push", `--message=${words(a.intent, "message", 500)}`, "--yes", "--json"];
+    case "new": {
+      const fields = namedValues(a.fields, "field", 500);
+      return [
+        "new",
+        field(a.type, "type", (v) => TYPE.test(v), "not an entity type"),
+        `--title=${words(a.title, "title", 200)}`,
+        ...fields.map(([k, v]) => `--field=${k}=${v}`),
+        intent(),
+        ...optional(a.tier, tier, "--tier"),
+        ...optional(
+          a.command,
+          (v) => field(v, "command", (c) => SLASH_COMMAND.test(c), "not a slash command"),
+          "--command",
+        ),
+        "--json",
+      ];
+    }
+    case "rename":
+      return ["rename", entity(a.id, "id"), `--title=${words(a.title, "title", 200)}`, intent(), "--json"];
+    case "edit": {
+      const fields = namedValues(a.fields, "field", 500);
+      const sections = namedValues(a.sections, "section", 20000, true);
+      if (fields.length + sections.length === 0) throw new ActionError("edit: name a field or a section to change");
+      return [
+        "edit",
+        entity(a.id, "id"),
+        ...fields.map(([k, v]) => `--field=${k}=${v}`),
+        ...sections.map(([k, v]) => `--section=${k}=${v}`),
+        intent(),
+        "--json",
+      ];
+    }
+    case "link":
+    case "unlink": {
+      const ids = Array.isArray(a.ids) ? a.ids.map((id) => entity(id, "ids")) : [];
+      if (ids.length === 0) throw new ActionError("ids: name at least one ID");
+      return [
+        a.verb,
+        entity(a.id, "id"),
+        field(a.field, "field", (v) => FIELD_NAME.test(v), "not a field's name"),
+        ...ids,
+        intent(),
+        "--json",
+      ];
+    }
+    case "freeze":
+    case "unfreeze":
+      return [
+        a.verb,
+        field(a.item, "item", (v) => FREEZABLE.test(v) && !v.split("/").includes(".."), "not an ID, type or path"),
+        intent(),
+        "--json",
+      ];
+    case "analysis-close":
+      return ["analysis", "close", entity(a.id, "id"), "--json"];
+    case "analysis-abandon":
+      return ["analysis", "abandon", entity(a.id, "id"), `--reason=${words(a.intent, "reason", 500)}`, "--json"];
+    case "gate-decline":
+      return [
+        "gate",
+        "--decline",
+        field(a.merge, "merge", (v) => COMMIT.test(v), "not a commit"),
+        entity(a.artifact, "artifact"),
+        intent(),
+        "--json",
+      ];
+    case "index-regen":
+      return ["index", "regen"];
+    case "repair-derived":
+      return ["repair", "derived", "--json"];
+    case "journal-pin":
+      return ["journal", "pin"];
     default:
       throw new ActionError("not an action the Studio may ask for");
+  }
+}
+
+/** Name/value pairs (fields, sections): each name checked, each value one line (a section may hold several). */
+function namedValues(value: unknown, what: string, max: number, multiline = false): [string, string][] {
+  if (value === undefined) return [];
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new ActionError(`${what}s: not a set of names`);
+  return Object.entries(value as Record<string, unknown>).map(([k, v]) => {
+    const key = field(k, what, (n) => FIELD_NAME.test(n), "not a name");
+    const text = field(
+      v,
+      `${what} ${key}`,
+      (t) => t.length <= max && !t.includes("\0") && (multiline || !/[\r\n]/.test(t)),
+      multiline ? `at most ${String(max)} characters` : `one line of at most ${String(max)} characters`,
+    );
+    return [key, text];
+  });
+}
+
+/** The verbs whose change catalyst can try first with `--preview` (its design 27/31); the others show their command. */
+export const PREVIEWABLE = new Set([
+  "status-set",
+  "reconcile",
+  "restore",
+  "approve",
+  "new",
+  "rename",
+  "edit",
+  "link",
+  "unlink",
+]);
+
+/** A previewable action's preview: its arguments with `--preview`, without `--json`; undefined for another verb. */
+export function previewArgs(action: unknown): string[] | undefined {
+  const verb = (action as { verb?: unknown } | undefined)?.verb;
+  if (typeof verb !== "string" || !PREVIEWABLE.has(verb)) return undefined;
+  return [...verbArgs(action).filter((x) => x !== "--json"), "--preview"];
+}
+
+/**
+ * What the tree's context menus may read (vscode-INSPECTOR-000004-UVqkd7cL): a read-only catalyst verb, each field
+ * checked as an action's is. Nothing a read runs changes the criterion or the project.
+ */
+export type StudioRead =
+  | { verb: "view" | "approvals" | "history" | "analysis-status"; id: string }
+  | { verb: "impact"; id: string; direction?: "up" | "down" }
+  | { verb: "list"; type: string; filter?: string }
+  | { verb: "journal-show"; since?: string; actor?: string; rule?: string }
+  | { verb: "module-available"; module: string }
+  | {
+      verb:
+        | "check"
+        | "inbox"
+        | "backlog"
+        | "report"
+        | "journal-verify"
+        | "unrecorded"
+        | "gate-rules"
+        | "gate-proposals"
+        | "landing-show"
+        | "module-list"
+        | "module-verify"
+        | "definition-list"
+        | "identity-status"
+        | "identity-whoami"
+        | "share-info"
+        | "share-status"
+        | "migrate"
+        | "where"
+        | "runtime-status"
+        | "analysis-list"
+        | "spec-list";
+    };
+
+const FIXED_READS: Record<string, string[]> = {
+  check: ["check"],
+  inbox: ["inbox"],
+  backlog: ["backlog"],
+  report: ["report"],
+  "journal-verify": ["journal", "verify"],
+  unrecorded: ["unrecorded"],
+  "gate-rules": ["gate", "--rules"],
+  "gate-proposals": ["gate", "--proposals"],
+  "landing-show": ["landing", "show"],
+  "module-list": ["module", "list"],
+  "module-verify": ["module", "verify"],
+  "definition-list": ["definition", "list"],
+  "identity-status": ["identity", "status"],
+  "identity-whoami": ["identity", "whoami"],
+  "share-info": ["share", "info"],
+  "share-status": ["share", "status"],
+  migrate: ["migrate"],
+  where: ["where"],
+  "runtime-status": ["runtime", "status"],
+  "analysis-list": ["analysis", "list"],
+  "spec-list": ["spec"],
+};
+
+const MODULE_ID = /^[a-z][a-z0-9-]{0,60}$/;
+const FILTER = /^[A-Za-z][A-Za-z0-9 _-]{0,40}=[^\0\r\n]{0,200}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?$/;
+
+/** The arguments of a read; an `ActionError` names the first field that is not acceptable. */
+export function readArgs(read: unknown): string[] {
+  if (!read || typeof read !== "object") throw new ActionError("not a read");
+  const r = read as Record<string, unknown>;
+  const verb = String(r.verb);
+  if (verb in FIXED_READS) return [...FIXED_READS[verb]];
+  switch (verb) {
+    case "view":
+    case "approvals":
+      return [verb, entity(r.id, "id")];
+    case "history":
+      return ["journal", "show", `--artifact=${entity(r.id, "id")}`, "--content"];
+    case "analysis-status":
+      return ["analysis", "status", entity(r.id, "id")];
+    case "impact": {
+      const way = r.direction === "up" ? ["--up"] : r.direction === "down" ? ["--down"] : [];
+      return ["impact", field(r.id, "id", (v) => ENTITY.test(v) || DOMAIN.test(v), "not an ID or a domain"), ...way];
+    }
+    case "list":
+      return [
+        "list",
+        field(r.type, "type", (v) => TYPE.test(v), "not a type"),
+        ...optional(r.filter, (v) => field(v, "filter", (f) => FILTER.test(f), "KEY=VALUE"), "--filter"),
+      ];
+    case "journal-show":
+      return [
+        "journal",
+        "show",
+        ...optional(r.since, (v) => field(v, "since", (d) => DATE.test(d), "a date"), "--since"),
+        ...optional(r.actor, (v) => name(v, "actor"), "--actor"),
+        ...optional(r.rule, (v) => entity(v, "rule"), "--rule"),
+      ];
+    case "module-available":
+      return ["module", "available", field(r.module, "module", (v) => MODULE_ID.test(v), "not a module id")];
+    default:
+      throw new ActionError("not a read the tree may ask for");
   }
 }
 
