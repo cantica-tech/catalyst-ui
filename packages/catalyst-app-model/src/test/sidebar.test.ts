@@ -205,7 +205,13 @@ describe("buildSidebar", () => {
       ],
     });
     expect(s.needsYou).toEqual([
-      { kind: "reconciliation", id: "RECON-000001", title: "a case", entityId: "REQ-000002" },
+      {
+        kind: "reconciliation",
+        id: "RECON-000001",
+        title: "a case",
+        entityId: "REQ-000002",
+        evidence: { entity: "REQ-000002" },
+      },
       { kind: "approval", id: "REQ-000004", title: "an approval", entityId: "REQ-000004" },
       { kind: "unrecorded-commit", id: "abc1234", title: "a commit" },
     ]);

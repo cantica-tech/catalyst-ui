@@ -124,9 +124,13 @@ export {
   ActionError,
   actionArgs,
   describeAction,
+  PREVIEWABLE,
+  previewArgs,
+  readArgs,
   runAction,
   tryArgs,
   type ActionResult,
   type StudioAction,
+  type StudioRead,
 } from "./actions.js";
 export { BATCH_LIMIT, StudioRuns, type HostMessage, type RunDeps, type StudioMessage } from "./studio-host.js";

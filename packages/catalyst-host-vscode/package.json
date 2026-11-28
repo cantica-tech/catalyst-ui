@@ -179,6 +179,11 @@
       {
         "command": "catalyst.users.open",
         "title": "Catalyst: Open a User, Role or Group"
+      },
+      {
+        "command": "catalyst.node.actions",
+        "title": "Catalyst Actions…",
+        "category": "Catalyst"
       }
     ],
     "menus": {
@@ -249,9 +254,18 @@
         {
           "command": "catalyst.reopenBug.denied",
           "when": "false"
+        },
+        {
+          "command": "catalyst.node.actions",
+          "when": "false"
         }
       ],
       "view/item/context": [
+        {
+          "command": "catalyst.node.actions",
+          "when": "view == catalystChainInspector && viewItem =~ /^catalyst(Entity|Node)\\./",
+          "group": "catalyst@0"
+        },
         {
           "command": "catalyst.closeBug",
           "when": "view == catalystChainInspector && viewItem == catalystEntity.bug.open.allowed && isWorkspaceTrusted",
