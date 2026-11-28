@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { ChainNode } from "catalyst-core";
 
+import { instancesCsp, toInstancesNode } from "../instances-serialize.js";
 import { commandsOf, menuNodeOf, signerOf } from "../menu-node.js";
 import type { InspectorTreeItem } from "../vscode/inspector.js";
 
@@ -54,20 +55,64 @@ describe("Catalyst Actions… (vscode-INSPECTOR-000004-UVqkd7cL)", () => {
     assert.deepStrictEqual(commandsOf({ ok: false, output: "" }), []);
   });
 
-  it("is in every node's context menu, first, and out of the command palette", () => {
+  it("draws the Instances view as a webview, with no VS Code item menu, and ships its bundle and codicons", () => {
     const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
-      contributes: { menus: Record<string, { command: string; when?: string; group?: string }[]> };
+      contributes: {
+        views: Record<string, { id: string; type?: string }[]>;
+        viewsWelcome?: { view: string }[];
+        menus: Record<string, { command: string; when?: string }[] | undefined>;
+      };
+      scripts: Record<string, string>;
     };
-    const entry = manifest.contributes.menus["view/item/context"].find((m) => m.command === "catalyst.node.actions");
-    assert.ok(entry);
-    assert.strictEqual(entry.group, "catalyst@0");
-    const re = /viewItem =~ \/(.+)\/$/.exec(entry.when ?? "")?.[1];
-    assert.ok(re, "the entry matches context values with a regular expression");
-    const matches = (value: string) => new RegExp(re).test(value);
-    assert.ok(matches("catalystEntity.bug.open.allowed"));
-    assert.ok(matches("catalystNode.deployment"));
-    assert.ok(!matches("catalystNodeX"));
-    const palette = manifest.contributes.menus.commandPalette.find((m) => m.command === "catalyst.node.actions");
-    assert.strictEqual(palette?.when, "false");
+    const view = manifest.contributes.views.catalyst.find((v) => v.id === "catalystChainInspector");
+    assert.strictEqual(view?.type, "webview");
+    assert.ok(!(manifest.contributes.viewsWelcome ?? []).some((w) => w.view === "catalystChainInspector"));
+    const itemMenus = manifest.contributes.menus["view/item/context"] ?? [];
+    assert.ok(!itemMenus.some((m) => m.when?.includes("catalystChainInspector")));
+    for (const file of ["dist/instances.js", "codicon.css", "codicon.ttf", "dist/codicons/LICENSE"]) {
+      assert.ok(manifest.scripts.prebuild.includes(file), `${file} is built`);
+    }
+    const ignore = readFileSync(join(ROOT, ".vscodeignore"), "utf8");
+    assert.ok(ignore.includes("!dist/instances.js") && ignore.includes("!dist/codicons/**"));
+  });
+});
+
+describe("the extension-drawn Instances tree (REQ-000125-UVqkd7cL)", () => {
+  it("turns a tree item into a row: label, description, tooltip, codicon, how it opens, whether it acts", () => {
+    assert.deepStrictEqual(
+      toInstancesNode(
+        "a/b",
+        {
+          label: "Bugs (2)",
+          description: "✅ check passes",
+          tooltip: { value: "**Bug**" },
+          iconPath: { id: "bug" },
+          collapsibleState: 2,
+          command: { command: "x" },
+        },
+        [],
+        true,
+      ),
+      {
+        id: "a/b",
+        label: "Bugs (2)",
+        description: "✅ check passes",
+        tooltip: "**Bug**",
+        icon: "bug",
+        collapsible: "expanded",
+        clickable: true,
+        menu: true,
+      },
+    );
+    const leaf = toInstancesNode("c", { label: { label: "Journal" }, collapsibleState: 0 }, [], false);
+    assert.deepStrictEqual(leaf, { id: "c", label: "Journal", collapsible: "none", clickable: false, menu: false });
+  });
+
+  it("lets the view load its codicon font and stylesheet from the extension, and nothing else", () => {
+    const csp = instancesCsp("n0nce", "vscode-resource:");
+    assert.ok(csp.includes("font-src vscode-resource:"));
+    assert.ok(csp.includes("style-src 'nonce-n0nce' vscode-resource:"));
+    assert.ok(csp.includes("script-src 'nonce-n0nce'"));
+    assert.ok(csp.startsWith("default-src 'none'"));
   });
 });

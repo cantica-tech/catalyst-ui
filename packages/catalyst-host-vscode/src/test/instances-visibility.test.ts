@@ -18,11 +18,10 @@ describe("the Instances view shows nothing while no one is logged in (BUG-000049
     assert.deepStrictEqual(visibleRoot(false, []), []);
   });
 
-  it("offers the login in the empty view, only while no one is logged in", () => {
+  it("offers the login in the empty view itself, drawn by the extension (REQ-000125-UVqkd7cL)", () => {
+    // a webview view shows no welcome content: catalyst-ui's InstancesTree draws why and the login (its own test)
     const welcome = manifest.contributes.viewsWelcome?.find((w) => w.view === "catalystChainInspector");
-    assert.ok(welcome, "the Instances view has welcome content");
-    assert.strictEqual(welcome.when, "!catalyst.users.loggedIn");
-    assert.match(welcome.contents, /\(command:catalyst\.iam\.login\)/);
+    assert.strictEqual(welcome, undefined);
   });
 
   it("tells the search and a document's opener to log in", () => {

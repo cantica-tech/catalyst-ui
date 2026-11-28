@@ -2,6 +2,8 @@ src/**
 dist/**
 !dist/extension.js
 !dist/webview.js
+!dist/instances.js
+!dist/codicons/**
 !dist/studio/**
 **/*.map
 tsconfig.json

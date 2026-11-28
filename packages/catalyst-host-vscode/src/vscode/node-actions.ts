@@ -1,4 +1,4 @@
-import { actionsFor, type MenuInput, type MenuSigner, type ShownAction } from "catalyst-app-model";
+import { actionsFor, menuEntries, type MenuInput, type MenuSigner, type ShownAction } from "catalyst-app-model";
 import {
   ActionError,
   actionArgs,
@@ -7,6 +7,7 @@ import {
   readArgs,
   type ActionResult,
   type ChainModel,
+  type MenuEntry,
 } from "catalyst-core";
 import * as vscode from "vscode";
 
@@ -75,6 +76,44 @@ export class NodeActions {
       this.commands.set(corpusRoot, found);
     }
     return found;
+  }
+
+  /** A node's actions, decided for the signer: undefined when it is no deployment's node, or its deployment is closed. */
+  private async shownFor(
+    element: unknown,
+  ): Promise<{ corpusRoot: string; projectRoot: string; shown: ShownAction[]; signer?: MenuSigner } | undefined> {
+    const target = element ? menuNodeOf(element as InspectorTreeItem) : undefined;
+    if (!target) return undefined;
+    const model = this.deps.getModel(target.corpusRoot);
+    const projectRoot = this.deps.getProjectRoot(target.corpusRoot);
+    if (!model || !projectRoot) return undefined;
+    const [signer, commands] = await Promise.all([
+      this.signer(target.corpusRoot, projectRoot),
+      this.commandsOf(target.corpusRoot, projectRoot),
+    ]);
+    const shown = actionsFor(
+      target.node,
+      { model, trusted: vscode.workspace.isTrusted, commands, roleCheck: this.deps.roleCheck(projectRoot) },
+      signer,
+    );
+    return { corpusRoot: target.corpusRoot, projectRoot, shown, signer };
+  }
+
+  /** The entries of catalyst's own context menu for a node (REQ-000125-UVqkd7cL). */
+  async menuFor(element: unknown): Promise<MenuEntry[]> {
+    return menuEntries((await this.shownFor(element))?.shown ?? []);
+  }
+
+  /** Run the entry chosen in a node's menu: a refused one says why, anything else is asked and run as ever. */
+  async choose(element: unknown, key: string): Promise<void> {
+    const found = await this.shownFor(element);
+    const action = found?.shown.find((a) => a.id === key);
+    if (!found || !action) return;
+    if (action.state === "denied") {
+      void vscode.window.showWarningMessage(`Catalyst: ${action.label}: ${action.reason ?? "not allowed"}.`);
+      return;
+    }
+    await this.perform(action, found.corpusRoot, found.projectRoot);
   }
 
   async open(element: unknown): Promise<void> {
