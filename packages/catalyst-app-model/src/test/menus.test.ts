@@ -4,7 +4,15 @@ import { fileURLToPath } from "node:url";
 import { actionArgs, readArgs, type ChainModel, type ChainNode, type ModuleType } from "catalyst-core";
 import { describe, expect, it } from "vitest";
 
-import { actionsFor, decide, type MenuContext, type MenuNode, type MenuSigner, type ShownAction } from "../menus.js";
+import {
+  actionsFor,
+  decide,
+  menuEntries,
+  type MenuContext,
+  type MenuNode,
+  type MenuSigner,
+  type ShownAction,
+} from "../menus.js";
 
 const loc = { file: "x.md", line: 1 };
 const field = (name: string, kind: string, target: string | null = null, required = false) => ({
@@ -280,5 +288,35 @@ describe("actionsFor (vscode-INSPECTOR-000004)", () => {
     for (const word of ['"BUG"', '"REQ"', '"STEP"', '"TEST"', '"FEAT"', '"ADR"', "create-bug", '"KB"']) {
       expect(source).not.toContain(word);
     }
+  });
+});
+
+describe("menuEntries (REQ-000125)", () => {
+  it("puts every action at the first level, the moves and the creations in submenus", () => {
+    const entries = menuEntries(actionsFor({ kind: "entity", node: BUG }, ctx, ADMIN));
+    const labels = entries.map((e) => e.label);
+    expect(labels).toContain("Open");
+    expect(labels).toContain("Rename…");
+    const move = entries.find((e) => e.label === "Move to");
+    expect(move?.children?.map((c) => c.label)).toEqual([
+      "Move to Open",
+      "Move to Fixed",
+      "Move to Closed",
+      "Move to WontFix",
+    ]);
+    expect(move?.state).toBe("enabled");
+    expect(entries.some((e) => e.key.startsWith("status:"))).toBe(false);
+  });
+
+  it("flattens a submenu of one, and greys a submenu whose every entry is refused", () => {
+    const one = menuEntries(actionsFor({ kind: "entity", node: BUG }, ctx, ADMIN));
+    expect(one.find((e) => e.label === "New Step…")?.key).toBe("new:STEP:for"); // one creation: no submenu
+    const denied = menuEntries(actionsFor({ kind: "entity", node: BUG }, ctx, { username: "x", grants: [] }));
+    const move = denied.find((e) => e.label === "Move to");
+    expect(move?.state).toBe("denied");
+    expect(move?.reason).toContain("cmd:status");
+    expect(
+      menuEntries(actionsFor({ kind: "entity", node: BUG }, ctx, undefined)).find((e) => e.label === "Move to")?.state,
+    ).toBe("unknown");
   });
 });
