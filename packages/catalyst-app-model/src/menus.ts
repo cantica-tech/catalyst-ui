@@ -7,7 +7,7 @@
  * serves — a type's states, its grounding and its single references (`graph`), its creating command (`spec`'s
  * `create-<type>` aliases), the deployment's commands. Pure, so every host reads it and it is unit-tested alone.
  */
-import type { ChainModel, ChainNode, ModuleType, StudioAction, StudioRead } from "catalyst-core";
+import type { ChainModel, ChainNode, MenuEntry, ModuleType, StudioAction, StudioRead } from "catalyst-core";
 
 import type { AttentionItem, Phase } from "./sidebar.js";
 import { typeRoles } from "./sidebar.js";
@@ -851,4 +851,54 @@ export function actionsFor(node: MenuNode, ctx: MenuContext, signer: MenuSigner 
     .filter((a) => ctx.trusted || a.run.kind === "read" || a.run.kind === "open")
     .map((a) => ({ ...a, ...decide(a.grant, signer, ctx.roleCheck) }))
     .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+}
+
+/** The submenus a kind of action with several targets opens: its id's prefix, and its label. */
+const SUBMENUS: { prefix: string; label: string }[] = [
+  { prefix: "status:", label: "Move to" },
+  { prefix: "new:", label: "New" },
+  { prefix: "agent:", label: "Run with my agent" },
+];
+
+/**
+ * A node's actions as catalyst's context menu draws them (REQ-000125-UVqkd7cL): at its first level, in their groups;
+ * the actions of a kind with several targets (the states a move reaches, the types a "New" creates, a module's
+ * commands) as a submenu, flattened when it would hold one. A submenu is enabled when one of its entries is.
+ */
+export function menuEntries(shown: ShownAction[]): MenuEntry[] {
+  const entry = (a: ShownAction): MenuEntry => ({
+    key: a.id,
+    label: a.label,
+    group: a.group,
+    state: a.state,
+    ...(a.detail ? { detail: a.detail } : {}),
+    ...(a.reason ? { reason: a.reason } : {}),
+  });
+  const out: MenuEntry[] = [];
+  const submenus = new Map<string, MenuEntry>();
+  for (const a of shown) {
+    const sub = SUBMENUS.find((s) => a.id.startsWith(s.prefix));
+    if (!sub) {
+      out.push(entry(a));
+      continue;
+    }
+    let parent = submenus.get(sub.prefix);
+    if (!parent) {
+      parent = { key: `submenu:${sub.prefix}`, label: sub.label, group: a.group, state: "denied", children: [] };
+      submenus.set(sub.prefix, parent);
+      out.push(parent);
+    }
+    parent.children?.push(entry(a));
+  }
+  return out.map((e) => {
+    if (!e.children) return e;
+    if (e.children.length === 1) return e.children[0];
+    const open = e.children.find((c) => c.state !== "denied");
+    return open
+      ? {
+          ...e,
+          state: open.state === "unknown" && e.children.every((c) => c.state !== "enabled") ? "unknown" : "enabled",
+        }
+      : { ...e, reason: e.children[0].reason };
+  });
 }

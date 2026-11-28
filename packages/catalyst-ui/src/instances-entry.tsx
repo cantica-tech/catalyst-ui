@@ -1,0 +1,120 @@
+import type { InstancesHostMessage, InstancesNode, InstancesViewMessage, MenuEntry } from "catalyst-core";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+
+import { ContextMenu, CONTEXT_MENU_STYLES } from "./ContextMenu.js";
+import { ancestorsOf, InstancesTree, INSTANCES_TREE_STYLES } from "./InstancesTree.js";
+
+/**
+ * The Instances view's webview (REQ-000125-UVqkd7cL): the tree the host sends, catalyst's own context menu at the row
+ * right-clicked, and the person's open rows kept in the view's saved state across reloads.
+ */
+declare function acquireVsCodeApi(): {
+  postMessage(message: InstancesViewMessage): void;
+  getState(): unknown;
+  setState(state: unknown): void;
+};
+
+const host = typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : undefined;
+const saved = (host?.getState() ?? {}) as { expanded?: Record<string, boolean> };
+
+/** Replace the labels the host patched (a bug's hourglass turning), leaving the rest as it is. */
+function patched(nodes: InstancesNode[], labels: Map<string, string>): InstancesNode[] {
+  return nodes.map((n) => {
+    const label = labels.get(n.id);
+    const children = n.children ? patched(n.children, labels) : undefined;
+    return label === undefined && children === n.children ? n : { ...n, ...(label ? { label } : {}), children };
+  });
+}
+
+function App(): ReactElement {
+  const [roots, setRoots] = useState<InstancesNode[]>([]);
+  const [loggedIn, setLoggedIn] = useState(true);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(saved.expanded ?? {});
+  const [selected, setSelected] = useState<string | undefined>();
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; entries: MenuEntry[] } | undefined>();
+
+  const expand = useCallback((id: string, open: boolean) => {
+    setExpanded((before) => {
+      const next = { ...before, [id]: open };
+      host?.setState({ expanded: next });
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent<InstancesHostMessage>) => {
+      const m = event.data;
+      if (m.type === "tree") {
+        setRoots(m.roots);
+        setLoggedIn(m.loggedIn);
+      } else if (m.type === "patch") {
+        setRoots((before) => patched(before, new Map(m.nodes.map((n) => [n.id, n.label]))));
+      } else if (m.type === "menu") {
+        setMenu({ id: m.id, x: m.x, y: m.y, entries: m.entries });
+      } else {
+        setRoots((current) => {
+          for (const id of ancestorsOf(current, m.id) ?? []) expand(id, true);
+          return current;
+        });
+        setSelected(m.id);
+        if (m.focus) document.querySelector<HTMLElement>('[role="tree"]')?.focus();
+      }
+    };
+    window.addEventListener("message", onMessage);
+    host?.postMessage({ type: "ready" });
+    return () => {
+      window.removeEventListener("message", onMessage);
+    };
+  }, [expand]);
+
+  return (
+    <>
+      <InstancesTree
+        roots={roots}
+        loggedIn={loggedIn}
+        expanded={expanded}
+        onExpand={expand}
+        selected={selected}
+        onSelect={setSelected}
+        onClick={(id) => {
+          host?.postMessage({ type: "click", id });
+        }}
+        onMenu={(id, x, y) => {
+          setMenu(undefined);
+          host?.postMessage({ type: "menu", id, x, y });
+        }}
+        onLogin={() => {
+          host?.postMessage({ type: "login" });
+        }}
+      />
+      {menu ? (
+        <ContextMenu
+          entries={menu.entries}
+          x={menu.x}
+          y={menu.y}
+          onChoose={(key) => {
+            const id = menu.id;
+            setMenu(undefined);
+            host?.postMessage({ type: "choose", id, key });
+          }}
+          onClose={() => {
+            setMenu(undefined);
+            document.querySelector<HTMLElement>('[role="tree"]')?.focus();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The view's styles, under the page's nonce (its content security policy allows no other style). */
+const style = document.createElement("style");
+style.nonce = (document.currentScript as HTMLScriptElement | null)?.nonce ?? "";
+style.textContent = `
+body { margin: 0; padding: 0; color: var(--vscode-foreground); font-family: var(--vscode-font-family, sans-serif); }
+${INSTANCES_TREE_STYLES}${CONTEXT_MENU_STYLES}`;
+document.head.appendChild(style);
+
+const container = document.getElementById("root");
+if (container) createRoot(container).render(<App />);

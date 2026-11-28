@@ -134,3 +134,4 @@ export {
   type StudioRead,
 } from "./actions.js";
 export { BATCH_LIMIT, StudioRuns, type HostMessage, type RunDeps, type StudioMessage } from "./studio-host.js";
+export type { InstancesHostMessage, InstancesNode, InstancesViewMessage, MenuEntry } from "./instances-protocol.js";

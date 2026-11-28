@@ -50,7 +50,8 @@
         {
           "id": "catalystChainInspector",
           "name": "Instances",
-          "icon": "resources/catalyst.svg"
+          "icon": "resources/catalyst.svg",
+          "type": "webview"
         },
         {
           "id": "catalystUsers",
@@ -59,13 +60,6 @@
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "catalystChainInspector",
-        "contents": "No one is logged in to catalyst-users, so no instance is shown: the Instances view shows only what the person logged in can see.\n[Log In to catalyst-users](command:catalyst.iam.login)",
-        "when": "!catalyst.users.loggedIn"
-      }
-    ],
     "commands": [
       {
         "command": "catalyst.showNodeDetail",
@@ -259,33 +253,6 @@
           "command": "catalyst.node.actions",
           "when": "false"
         }
-      ],
-      "view/item/context": [
-        {
-          "command": "catalyst.node.actions",
-          "when": "view == catalystChainInspector && viewItem =~ /^catalyst(Entity|Node)\\./",
-          "group": "catalyst@0"
-        },
-        {
-          "command": "catalyst.closeBug",
-          "when": "view == catalystChainInspector && viewItem == catalystEntity.bug.open.allowed && isWorkspaceTrusted",
-          "group": "catalyst@1"
-        },
-        {
-          "command": "catalyst.closeBug.denied",
-          "when": "view == catalystChainInspector && viewItem == catalystEntity.bug.open.denied && isWorkspaceTrusted",
-          "group": "catalyst@1"
-        },
-        {
-          "command": "catalyst.reopenBug",
-          "when": "view == catalystChainInspector && viewItem == catalystEntity.bug.closed.allowed && isWorkspaceTrusted",
-          "group": "catalyst@1"
-        },
-        {
-          "command": "catalyst.reopenBug.denied",
-          "when": "view == catalystChainInspector && viewItem == catalystEntity.bug.closed.denied && isWorkspaceTrusted",
-          "group": "catalyst@1"
-        }
       ]
     },
     "keybindings": [
@@ -377,7 +344,7 @@
   },
   "scripts": {
     "build": "tsc --build --force",
-    "prebuild": "npm run build:webview --workspace=catalyst-ui && npm run build --workspace=catalyst-studio && mkdir -p dist && cp ../catalyst-ui/dist/webview.js dist/webview.js && rm -rf dist/studio && cp -R ../catalyst-studio/dist/web dist/studio",
+    "prebuild": "npm run build:webview --workspace=catalyst-ui && npm run build:instances --workspace=catalyst-ui && npm run build --workspace=catalyst-studio && mkdir -p dist && cp ../catalyst-ui/dist/webview.js dist/webview.js && cp ../catalyst-ui/dist/instances.js dist/instances.js && mkdir -p dist/codicons && cp ../../node_modules/@vscode/codicons/dist/codicon.css ../../node_modules/@vscode/codicons/dist/codicon.ttf dist/codicons/ && cp ../../node_modules/@vscode/codicons/LICENSE dist/codicons/LICENSE && rm -rf dist/studio && cp -R ../catalyst-studio/dist/web dist/studio",
     "test": "mocha \"dist/test/**/*.test.js\"",
     "pretest": "npm run build",
     "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --external:fsevents --outfile=dist/extension.js",
@@ -385,6 +352,7 @@
     "publish": "npm run build && npm run bundle && npx vsce publish --no-dependencies"
   },
   "dependencies": {
+    "@vscode/codicons": "^0.0.46-24",
     "catalyst-app-model": "*",
     "catalyst-core": "*"
   },

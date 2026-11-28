@@ -129,28 +129,16 @@ describe("Close Bug and Reopen Bug (REQ-000077-UVqkd7cL)", () => {
   const when = (id: string) => context.find((m) => m.command === id)?.when;
   const V = "view == catalystChainInspector";
 
-  it("shows Close on an open bug and Reopen on a closed one, in a trusted workspace", () => {
-    assert.strictEqual(
-      when("catalyst.closeBug"),
-      `${V} && viewItem == catalystEntity.bug.open.allowed && isWorkspaceTrusted`,
-    );
-    assert.strictEqual(
-      when("catalyst.reopenBug"),
-      `${V} && viewItem == catalystEntity.bug.closed.allowed && isWorkspaceTrusted`,
-    );
+  it("keeps Close Bug and Reopen Bug, now the bug's menu's Move to states in the extension-drawn tree", () => {
+    // REQ-000125-UVqkd7cL: catalyst's own menu replaces VS Code's item menu on the Instances view
+    assert.strictEqual(when("catalyst.closeBug"), undefined);
+    assert.strictEqual(when("catalyst.reopenBug"), undefined);
+    assert.ok(!context.some((m) => m.when?.includes(V)));
     assert.strictEqual(command("catalyst.closeBug")?.title, "Close Bug");
     assert.strictEqual(command("catalyst.reopenBug")?.title, "Reopen Bug");
   });
 
-  it("shows them greyed out, saying why, where catalyst would refuse the signer /status", () => {
-    assert.strictEqual(
-      when("catalyst.closeBug.denied"),
-      `${V} && viewItem == catalystEntity.bug.open.denied && isWorkspaceTrusted`,
-    );
-    assert.strictEqual(
-      when("catalyst.reopenBug.denied"),
-      `${V} && viewItem == catalystEntity.bug.closed.denied && isWorkspaceTrusted`,
-    );
+  it("keeps their greyed-out twins, saying why, where catalyst would refuse the signer /status", () => {
     for (const id of ["catalyst.closeBug.denied", "catalyst.reopenBug.denied"]) {
       assert.strictEqual(command(id)?.enablement, "false");
       assert.match(command(id)?.title ?? "", /\(needs the \/status grant\)$/);

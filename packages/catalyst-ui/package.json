@@ -9,7 +9,8 @@
   "scripts": {
     "build": "tsc --build",
     "build:webview": "NODE_PATH=node_modules:../../node_modules esbuild src/webview-entry.tsx --bundle --minify --outfile=dist/webview.js --format=iife --platform=browser --main-fields=module,main --jsx=automatic",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:instances": "NODE_PATH=node_modules:../../node_modules esbuild src/instances-entry.tsx --bundle --minify --outfile=dist/instances.js --format=iife --platform=browser --main-fields=module,main --jsx=automatic"
   },
   "dependencies": {
     "catalyst-core": "*",

@@ -34,6 +34,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { resolveAndInvoke } from "./vscode/agent-bridge.js";
+import { InstancesWebview } from "./vscode/instances-webview.js";
 import { NodeActions } from "./vscode/node-actions.js";
 import { discoverCommandCandidates, pickCommandAndArgs } from "./command-picker.js";
 import { openStudio } from "./vscode/studio-panel.js";
@@ -108,18 +109,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const provider = new ChainInspectorProvider(context.extensionUri);
 
-  // One Instances view, every deployment a top-level entry of it
-  // (REQ-000068-UVqkd7cL). A TreeView, so a node can be revealed in it
-  // (REQ-000017-UVqkd7cL).
-  const instancesView = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: provider });
-  context.subscriptions.push(instancesView, provider);
-  // A hidden view turns no hourglass (REQ-000121-UVqkd7cL).
-  provider.setVisible(instancesView.visible);
-  context.subscriptions.push(
-    instancesView.onDidChangeVisibility((e) => {
-      provider.setVisible(e.visible);
-    }),
-  );
+  // One Instances view, every deployment a top-level entry of it (REQ-000068-UVqkd7cL), drawn by the extension in a
+  // webview from this provider's tree, with catalyst's own context menu (REQ-000125-UVqkd7cL): `instancesView`, made
+  // below once Catalyst's actions are.
+  context.subscriptions.push(provider);
 
   // The Users panel (vscode-IAM-000003-UVqkd7cL): users, roles and groups from catalyst-users, never in an
   // entity tree; read when shown or refreshed.
@@ -196,12 +189,7 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!vscode.workspace.getConfiguration("catalyst").get<boolean>(TRACK_SETTING, true)) return;
     if (!instancesView.visible) return;
     const element = provider.findNode(corpusRoot, nodeId);
-    if (element)
-      void instancesView.reveal(element, {
-        select: true,
-        focus: false,
-        expand: false,
-      });
+    if (element) instancesView.reveal(element, false);
   }
 
   // Catalyst: Search Items (REQ-000076-UVqkd7cL): every item the tree holds, its status beside its name; the one
@@ -221,7 +209,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!picked) return;
       const plan = searchSelection(picked);
       const element = provider.findNode(plan.reveal.corpusRoot, plan.reveal.id);
-      if (element) await instancesView.reveal(element, plan.revealOptions);
+      if (element) instancesView.reveal(element, plan.revealOptions.focus);
       await vscode.commands.executeCommand(plan.open.command, ...plan.open.args);
     }),
   );
@@ -259,6 +247,16 @@ export function activate(context: vscode.ExtensionContext): void {
       agentBridgeOutputChannel.appendLine(line);
     },
   });
+  const instancesView = new InstancesWebview(provider, nodeActions, context.extensionUri, IAM_LOGIN_COMMAND);
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(VIEW_ID, instancesView, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    // A hidden view turns no hourglass (REQ-000121-UVqkd7cL).
+    instancesView.onDidChangeVisibility((visible) => {
+      provider.setVisible(visible);
+    }),
+  );
   context.subscriptions.push(agentBridgeOutputChannel);
 
   // Every deployment of a workspace folder, nested ones included, by the
