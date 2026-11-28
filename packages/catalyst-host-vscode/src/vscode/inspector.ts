@@ -489,6 +489,8 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
     const item = this.treeItemOf(element);
     const id = this.ids.get(element);
     if (id) item.id = id;
+    // every node but a folder with no catalyst carries Catalyst Actions… (vscode-INSPECTOR-000004-UVqkd7cL)
+    if (!item.contextValue && element.type !== "unset-folder") item.contextValue = `catalystNode.${element.type}`;
     return item;
   }
 

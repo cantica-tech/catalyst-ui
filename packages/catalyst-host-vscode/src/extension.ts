@@ -34,12 +34,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { resolveAndInvoke } from "./vscode/agent-bridge.js";
+import { NodeActions } from "./vscode/node-actions.js";
 import { discoverCommandCandidates, pickCommandAndArgs } from "./command-picker.js";
 import { openStudio } from "./vscode/studio-panel.js";
 import { VscodeHost } from "./vscode/vscode-host.js";
 import {
   CHECK_IAM_ACCOUNT_COMMAND,
   CLOSE_BUG_COMMAND,
+  NODE_ACTIONS_COMMAND,
   CLOSE_BUG_DENIED_COMMAND,
   REOPEN_BUG_COMMAND,
   REOPEN_BUG_DENIED_COMMAND,
@@ -144,6 +146,7 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!who) closeDetailPanels();
     // Who signs may have changed: what they may do in each deployment is read again (REQ-000077-UVqkd7cL).
     refreshStatusPermissions();
+    nodeActions.forget();
   };
   /**
    * What the effective signer may do in each deployment — or in one — as catalyst says (`catalyst identity whoami
@@ -232,6 +235,30 @@ export function activate(context: vscode.ExtensionContext): void {
   const registeredDeployments = new Map<string, RegisteredDeployment>();
 
   const agentBridgeOutputChannel = vscode.window.createOutputChannel("Catalyst");
+  const nodeActions = new NodeActions({
+    getModel: (corpusRoot) => provider.getModel(corpusRoot),
+    getProjectRoot: (corpusRoot) => provider.getProjectRoot(corpusRoot),
+    roleCheck: (projectRoot) => readCatalystPointer(projectRoot)?.role_check,
+    run: (projectRoot, args) => runAction(projectRoot, args),
+    showDetail: (corpusRoot, id) => void vscode.commands.executeCommand(SHOW_DETAIL_COMMAND, corpusRoot, id),
+    runAgent: async (projectRoot, command, args) => {
+      const agent = parseChatAgents(projectRoot).at(0) ?? defaultChatAgent(projectRoot);
+      if (!agent) {
+        void vscode.window.showErrorMessage(
+          'Catalyst: no agent to run it — catalyst.toml names no "agent" and no "chatAgents".',
+        );
+        return;
+      }
+      await resolveAndInvoke(agent, `/${command}`, args, agentBridgeOutputChannel);
+    },
+    refresh: (corpusRoot) => {
+      registeredDeployments.get(corpusRoot)?.handle.refresh();
+      refreshStatusPermissions(corpusRoot);
+    },
+    log: (line) => {
+      agentBridgeOutputChannel.appendLine(line);
+    },
+  });
   context.subscriptions.push(agentBridgeOutputChannel);
 
   // Every deployment of a workspace folder, nested ones included, by the
@@ -610,7 +637,13 @@ export function activate(context: vscode.ExtensionContext): void {
         registered.handle.refresh();
       }
       refreshStatusPermissions();
+      nodeActions.forget();
     }),
+  );
+
+  // Catalyst Actions… (vscode-INSPECTOR-000004-UVqkd7cL, REQ-000124-UVqkd7cL): every node's catalyst calls.
+  context.subscriptions.push(
+    vscode.commands.registerCommand(NODE_ACTIONS_COMMAND, (element: unknown) => nodeActions.open(element)),
   );
 
   // Close Bug and Reopen Bug (REQ-000077-UVqkd7cL): catalyst's status set, the one verb, through the host's

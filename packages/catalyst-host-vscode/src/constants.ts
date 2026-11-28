@@ -13,6 +13,9 @@ export const REOPEN_BUG_COMMAND = "catalyst.reopenBug";
 export const CLOSE_BUG_DENIED_COMMAND = "catalyst.closeBug.denied";
 export const REOPEN_BUG_DENIED_COMMAND = "catalyst.reopenBug.denied";
 
+/** Catalyst Actions…: every Instances node's catalyst calls, in a quick pick (vscode-INSPECTOR-000004-UVqkd7cL). */
+export const NODE_ACTIONS_COMMAND = "catalyst.node.actions";
+
 /** `catalyst.trackEntityInTree`: reveal the entity a detail panel shows (REQ-000017-UVqkd7cL). */
 export const TRACK_SETTING = "trackEntityInTree";
 

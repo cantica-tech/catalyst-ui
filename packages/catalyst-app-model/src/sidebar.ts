@@ -107,6 +107,8 @@ export interface AttentionItem {
   title: string;
   /** The entity the item is about, when the model has it: opening the item opens that entity. */
   entityId?: string;
+  /** What the item rests on, as catalyst's inbox gives it (a commit, a path, a gate, a merge…): its menu reads it. */
+  evidence?: Record<string, unknown>;
 }
 
 /** The sidebar of one deployment. */
@@ -120,7 +122,12 @@ export interface Sidebar {
 
 /** What the sidebar reads of catalyst's inbox (`GET /v1/inbox`). */
 export interface InboxLike {
-  items: readonly { kind: string; id: string; title: string; evidence?: { entity?: string | null } }[];
+  items: readonly {
+    kind: string;
+    id: string;
+    title: string;
+    evidence?: { entity?: string | null; [key: string]: unknown };
+  }[];
 }
 
 /**
@@ -202,7 +209,13 @@ export function buildSidebar(model: ChainModel, inbox?: InboxLike): Sidebar {
   const needsYou: AttentionItem[] = (inbox?.items ?? []).map((item) => {
     const candidate = item.evidence?.entity ?? item.id;
     const entityId = model.nodes.has(candidate) ? candidate : undefined;
-    return { kind: item.kind, id: item.id, title: item.title, ...(entityId ? { entityId } : {}) };
+    return {
+      kind: item.kind,
+      id: item.id,
+      title: item.title,
+      ...(entityId ? { entityId } : {}),
+      ...(item.evidence ? { evidence: { ...item.evidence } } : {}),
+    };
   });
 
   return {

@@ -1,5 +1,5 @@
 /** This package's version; equals package.json and the repository's version.txt (tested). */
-export const VERSION = "0.81.0";
+export const VERSION = "0.82.0";
 
 export {
   KERNEL_VERSION_FLOOR,
@@ -124,9 +124,13 @@ export {
   ActionError,
   actionArgs,
   describeAction,
+  PREVIEWABLE,
+  previewArgs,
+  readArgs,
   runAction,
   tryArgs,
   type ActionResult,
   type StudioAction,
+  type StudioRead,
 } from "./actions.js";
 export { BATCH_LIMIT, StudioRuns, type HostMessage, type RunDeps, type StudioMessage } from "./studio-host.js";
