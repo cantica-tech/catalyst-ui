@@ -70,6 +70,27 @@ describe("the Users panel's login and logout buttons (REQ-000075-UVqkd7cL)", () 
   });
 });
 
+describe("the Users panel's Start catalyst-users button (vscode-IAM-000004-UVqkd7cL)", () => {
+  it("shows only while catalyst-users does not answer", () => {
+    assert.strictEqual(
+      entry("catalyst.iam.startProvider")?.when,
+      "view == catalystUsers && catalyst.users.providerDown",
+    );
+  });
+
+  it("sits left of the log-in and log-out buttons", () => {
+    const start = order(entry("catalyst.iam.startProvider"));
+    assert.ok(start < order(entry("catalyst.iam.login")));
+    assert.ok(start < order(entry("catalyst.iam.logout")));
+  });
+
+  it("is titled Start catalyst-users, with the users-management-service icons, packaged", () => {
+    const command = manifest.contributes.commands.find((c) => c.command === "catalyst.iam.startProvider");
+    assert.strictEqual(command?.title, "Catalyst: Start catalyst-users");
+    assertPackagedIcons("catalyst.iam.startProvider", "users-management-service");
+  });
+});
+
 describe("the Instances view's Set Criterion Repo button", () => {
   it("is titled Set Criterion Repo, with its own light and dark icons, in the view's title bar", () => {
     const command = manifest.contributes.commands.find((c) => c.command === "catalyst.configureCriterion");

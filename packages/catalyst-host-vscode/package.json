@@ -150,6 +150,14 @@
         "title": "Catalyst: Check IAM Account"
       },
       {
+        "command": "catalyst.iam.startProvider",
+        "title": "Catalyst: Start catalyst-users",
+        "icon": {
+          "light": "resources/icons/users-management-service-light.svg",
+          "dark": "resources/icons/users-management-service-dark.svg"
+        }
+      },
+      {
         "command": "catalyst.iam.login",
         "title": "Catalyst: Log In to catalyst-users",
         "icon": {
@@ -213,19 +221,24 @@
           "group": "navigation@5"
         },
         {
+          "command": "catalyst.iam.startProvider",
+          "when": "view == catalystUsers && catalyst.users.providerDown",
+          "group": "navigation@0"
+        },
+        {
           "command": "catalyst.iam.login",
           "when": "view == catalystUsers && !catalyst.users.loggedIn",
-          "group": "navigation@0"
+          "group": "navigation@1"
         },
         {
           "command": "catalyst.iam.logout",
           "when": "view == catalystUsers && catalyst.users.loggedIn",
-          "group": "navigation@0"
+          "group": "navigation@1"
         },
         {
           "command": "catalyst.users.refresh",
           "when": "view == catalystUsers",
-          "group": "navigation@1"
+          "group": "navigation@2"
         }
       ],
       "commandPalette": [
