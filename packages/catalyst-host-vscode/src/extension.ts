@@ -31,6 +31,7 @@ import {
   workingCopyState,
 } from "catalyst-core";
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { resolveAndInvoke } from "./vscode/agent-bridge.js";
@@ -49,6 +50,7 @@ import {
   SEARCH_INSTANCES_COMMAND,
   IAM_LOGIN_COMMAND,
   IAM_LOGOUT_COMMAND,
+  IAM_START_PROVIDER_COMMAND,
   CONFIGURE_CRITERION_COMMAND,
   DIAGNOSTIC_COLLECTION_NAME,
   IGNORED_FOLDERS_SETTING,
@@ -68,6 +70,7 @@ import {
   OPEN_DIRECTORY_COMMAND,
   REFRESH_USERS_COMMAND,
   USERS_LOGGED_IN_CONTEXT,
+  USERS_PROVIDER_DOWN_CONTEXT,
   USERS_VIEW_ID,
 } from "./constants.js";
 import type { DeploymentTarget, RegisteredDeployment } from "./vscode/deployments.js";
@@ -78,6 +81,7 @@ import { ChainInspectorProvider, type InspectorTreeItem } from "./vscode/inspect
 import { buildSearchItems, NO_DEPLOYMENT, NOT_LOGGED_IN, SEARCH_OPTIONS, searchSelection } from "./instance-search.js";
 import { type BugMove, bugStatusCommands, bugTransition, refusalReason, statusPermission } from "./bug-status.js";
 import { UsersProvider } from "./vscode/users-view.js";
+import { httpProbe, PROBE_INTERVAL_MS, providerIssuer, startProvider } from "./provider-service.js";
 import type { PendingSync } from "./vscode/onboarding.js";
 import {
   installOfferHidden,
@@ -170,11 +174,87 @@ export function activate(context: vscode.ExtensionContext): void {
     return answer.value;
   };
   void readLoginState();
+  // Whether catalyst-users answers (vscode-IAM-000004-UVqkd7cL): its realm asked over HTTP when the extension
+  // starts, every 30 s, after a start and on refresh; while it does not, the panel offers to start it. Nothing is
+  // read from catalyst-users for this, so the panel itself is still read only when shown or refreshed.
+  let issuer: string | undefined;
+  let providerDown: boolean | undefined;
+  /** The first open folder that is a catalyst project: where `catalyst identity status` names the provider. */
+  const firstProjectRoot = (): string | undefined =>
+    (vscode.workspace.workspaceFolders ?? [])
+      .map((folder) => folder.uri.fsPath)
+      .find((root) => existsSync(join(root, "catalyst.toml")));
+  const checkProvider = async (rereadIssuer = false): Promise<void> => {
+    if (issuer === undefined || rereadIssuer) {
+      const root = firstProjectRoot();
+      issuer = await providerIssuer(root ? (args) => runAction(root, args) : undefined);
+    }
+    const down = !(await httpProbe(issuer));
+    if (down !== providerDown) {
+      providerDown = down;
+      void vscode.commands.executeCommand("setContext", USERS_PROVIDER_DOWN_CONTEXT, down);
+    }
+  };
+  void checkProvider();
+  const providerTimer = setInterval(() => {
+    void checkProvider();
+  }, PROBE_INTERVAL_MS);
   context.subscriptions.push(
     usersView,
+    new vscode.Disposable(() => {
+      clearInterval(providerTimer);
+    }),
     vscode.commands.registerCommand(REFRESH_USERS_COMMAND, () => {
       usersProvider.refresh();
       void readLoginState();
+      void checkProvider(true);
+    }),
+  );
+  // Start catalyst-users (vscode-IAM-000004-UVqkd7cL): catalyst's `identity start`, which logs the start, run from
+  // the home directory so the newest catalyst runs it (it needs no project); the folder is asked for only when
+  // catalyst has no catalyst-users checkout logged.
+  let startingProvider = false;
+  context.subscriptions.push(
+    vscode.commands.registerCommand(IAM_START_PROVIDER_COMMAND, async () => {
+      if (startingProvider) {
+        void vscode.window.showInformationMessage("Catalyst: catalyst-users is already being started.");
+        return;
+      }
+      startingProvider = true;
+      try {
+        const run = (args: string[]) => runAction(homedir(), args);
+        let folder: string | undefined;
+        for (;;) {
+          const outcome = await vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Notification, title: "Catalyst: starting catalyst-users…" },
+            () => startProvider(run, folder),
+          );
+          if (outcome.kind === "needsFolder") {
+            const picked = await vscode.window.showOpenDialog({
+              title: "Your catalyst-users checkout (the folder with its compose.yaml)",
+              openLabel: "Start catalyst-users from here",
+              canSelectFiles: false,
+              canSelectFolders: true,
+              canSelectMany: false,
+            });
+            if (!picked?.[0]) return;
+            folder = picked[0].fsPath;
+            continue;
+          }
+          if (outcome.kind === "started") {
+            void vscode.window.showInformationMessage(`Catalyst: ${outcome.message}`);
+            await checkProvider();
+            usersProvider.refresh();
+            void readLoginState();
+          } else {
+            void vscode.window.showWarningMessage(`Catalyst: ${outcome.message}.`);
+            void checkProvider();
+          }
+          return;
+        }
+      } finally {
+        startingProvider = false;
+      }
     }),
   );
   /** Select a user, role or group in the Users panel, while it is visible, never moving focus. */

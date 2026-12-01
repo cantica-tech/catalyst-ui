@@ -1,5 +1,5 @@
 /** This package's version; equals package.json and the repository's version.txt (tested). */
-export const VERSION = "0.83.1";
+export const VERSION = "0.84.0";
 
 export {
   KERNEL_VERSION_FLOOR,
