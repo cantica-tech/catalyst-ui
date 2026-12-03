@@ -112,6 +112,9 @@ tasks:
     desc: "Publish catalyst-host-vscode to the VS Code Marketplace, where it gets signed as part of publishing (needs VSCE_PAT set to a real Azure DevOps token scoped Marketplace: Manage for package.json's registered publisher — see marketplace.visualstudio.com/manage)"
     dir: packages/catalyst-host-vscode
     cmds:
+      # Build every workspace first (project references), as release-vsix.mjs does: on a fresh checkout or
+      # release-tag worktree the extension's own build otherwise fails on catalyst-core's missing types.
+      - npm --prefix ../.. run typecheck
       - npm run publish
 
   release:vsix:
