@@ -9,6 +9,20 @@ export interface NodeDetailProps {
   downstream: ChainNode[];
   /** The entities the content cites: linked, with a hover (REQ-000014-UVqkd7cL). */
   references?: Record<string, ReferenceInfo>;
+  /**
+   * Show View Markdown, for a host that opens the item's markdown read-only (REQ-000135-UVqkd7cL). The button only
+   * carries the item's ID (`markdownTarget`): the host reads the click, so the view stays host-agnostic.
+   */
+  markdownButton?: boolean;
+}
+
+/** The attribute that marks View Markdown's button with the item's ID. */
+export const MARKDOWN_ATTRIBUTE = "data-catalyst-markdown";
+
+/** The item whose View Markdown a click landed on, or `undefined` for any other click. */
+export function markdownTarget(target: EventTarget | null): string | undefined {
+  if (!(target instanceof Element)) return undefined;
+  return target.closest(`[${MARKDOWN_ATTRIBUTE}]`)?.getAttribute(MARKDOWN_ATTRIBUTE) ?? undefined;
 }
 
 function statusOf(node: ChainNode): string | undefined {
@@ -139,12 +153,17 @@ function DetailsSection({ node, references }: { node: ChainNode; references?: Re
  * either host's webview (the roadmap's "one protocol, three packages"
  * decision).
  */
-export function NodeDetail({ node, upstream, downstream, references }: NodeDetailProps) {
+export function NodeDetail({ node, upstream, downstream, references, markdownButton }: NodeDetailProps) {
   const status = statusOf(node);
   return (
     <div>
       <h1>
         <code>{node.id}</code>
+        {markdownButton ? (
+          <button type="button" {...{ [MARKDOWN_ATTRIBUTE]: node.id }} style={{ marginLeft: 12, fontSize: "0.5em" }}>
+            View Markdown
+          </button>
+        ) : null}
       </h1>
       <p>
         {node.kind} — {node.title}

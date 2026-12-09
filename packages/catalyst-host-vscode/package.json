@@ -66,6 +66,10 @@
         "title": "Catalyst: Show Node Detail"
       },
       {
+        "command": "catalyst.viewMarkdown",
+        "title": "Catalyst: View Markdown"
+      },
+      {
         "command": "catalyst.searchInstances",
         "title": "Search Items",
         "category": "Catalyst",
@@ -264,6 +268,10 @@
         },
         {
           "command": "catalyst.node.actions",
+          "when": "false"
+        },
+        {
+          "command": "catalyst.viewMarkdown",
           "when": "false"
         }
       ]

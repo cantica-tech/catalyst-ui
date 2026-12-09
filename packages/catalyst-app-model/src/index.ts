@@ -3,6 +3,7 @@
  * (catalyst roadmap R6.1): every host renders these, none recomputes them.
  */
 export * from "./detail.js";
+export * from "./markdown.js";
 export * from "./menus.js";
 export * from "./rows.js";
 export * from "./sidebar.js";

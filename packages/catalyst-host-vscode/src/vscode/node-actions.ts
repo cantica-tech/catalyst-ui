@@ -22,6 +22,8 @@ export interface NodeActionDeps {
   roleCheck(projectRoot: string): string | undefined;
   run(projectRoot: string, args: string[]): Promise<ActionResult>;
   showDetail(corpusRoot: string, id: string): void;
+  /** View Markdown: the item's markdown in a read-only tab (REQ-000135-UVqkd7cL). */
+  viewMarkdown(corpusRoot: string, id: string): void;
   runAgent(projectRoot: string, command: string, args: string): Promise<void>;
   refresh(corpusRoot: string): void;
   log(line: string): void;
@@ -174,6 +176,10 @@ export class NodeActions {
     const run = action.run;
     if (run.kind === "open") {
       this.deps.showDetail(corpusRoot, run.id);
+      return;
+    }
+    if (run.kind === "markdown") {
+      this.deps.viewMarkdown(corpusRoot, run.id);
       return;
     }
     if (run.kind === "agent") {
