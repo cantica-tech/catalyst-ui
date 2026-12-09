@@ -32,6 +32,8 @@ function App(): ReactElement {
   const [loggedIn, setLoggedIn] = useState(true);
   const [expanded, setExpanded] = useState<Record<string, boolean>>(saved.expanded ?? {});
   const [selected, setSelected] = useState<string | undefined>();
+  // Counts the host's reveals, so revealing the row already selected scrolls to it again (BUG-000050-UVqkd7cL).
+  const [revealed, setRevealed] = useState(0);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; entries: MenuEntry[] } | undefined>();
 
   const expand = useCallback((id: string, open: boolean) => {
@@ -58,6 +60,7 @@ function App(): ReactElement {
           return current;
         });
         setSelected(m.id);
+        setRevealed((n) => n + 1);
         if (m.focus) document.querySelector<HTMLElement>('[role="tree"]')?.focus();
       }
     };
@@ -76,6 +79,7 @@ function App(): ReactElement {
         expanded={expanded}
         onExpand={expand}
         selected={selected}
+        revealed={revealed}
         onSelect={setSelected}
         onClick={(id) => {
           host?.postMessage({ type: "click", id });

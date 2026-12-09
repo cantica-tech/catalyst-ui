@@ -3,6 +3,9 @@ export const VIEW_ID = "catalystChainInspector";
 
 export const SHOW_DETAIL_COMMAND = "catalyst.showNodeDetail";
 
+/** View Markdown: an item's markdown in a read-only tab beside its panel (REQ-000135-UVqkd7cL). */
+export const VIEW_MARKDOWN_COMMAND = "catalyst.viewMarkdown";
+
 /** Catalyst: Search Items — a QuickPick over the Instances view's items (REQ-000076-UVqkd7cL). */
 export const SEARCH_INSTANCES_COMMAND = "catalyst.searchInstances";
 

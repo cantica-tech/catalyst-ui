@@ -289,7 +289,11 @@ export type WebviewPayload = {
   /** The entities the panel's text cites, by the token that cites them. */
   references?: Record<string, ReferenceInfo>;
 } & (
-  | ({ type: "node" } & NodeDetailPayload)
+  | ({
+      type: "node";
+      /** The host opens the item's markdown read-only: the panel shows View Markdown (REQ-000135-UVqkd7cL). */
+      viewMarkdown?: boolean;
+    } & NodeDetailPayload)
   | {
       type: "directory-user";
       user: DirectoryUser;

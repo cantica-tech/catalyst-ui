@@ -72,6 +72,7 @@ const art = (id: string, typePrefix: string, status = "Open", closed = false): C
     links: {},
     registered: true,
     fileExists: true,
+    content: `# \`${id}\`\n`,
   }) as unknown as ChainNode;
 const RULE = {
   id: "br-AUTH-000001-Ab3xR9pQ",
@@ -215,7 +216,24 @@ describe("actionsFor (vscode-INSPECTOR-000004)", () => {
   it("offers only reads in an untrusted workspace", () => {
     const shown = actionsFor({ kind: "entity", node: BUG }, { ...ctx, trusted: false }, ADMIN);
     expect(shown.length).toBeGreaterThan(0);
-    expect(shown.every((a) => a.run.kind === "read" || a.run.kind === "open")).toBe(true);
+    expect(shown.every((a) => ["read", "open", "markdown"].includes(a.run.kind))).toBe(true);
+  });
+
+  it("offers View Markdown for an item with text of its own, after Open, trusted or not (REQ-000135)", () => {
+    const fileless = { ...BUG, fileExists: false } as unknown as ChainNode;
+    const docless = { ...DOMAIN, hasDoc: false } as unknown as ChainNode;
+    const withDoc = { ...DOMAIN, content: "# Auth\n" } as unknown as ChainNode;
+    const labels = (node: ChainNode, trusted = true) =>
+      actionsFor({ kind: "entity", node }, { ...ctx, trusted }, ADMIN).map((a) => a.label);
+    for (const node of [BUG, RULE, withDoc]) {
+      const shown = labels(node);
+      expect(shown.indexOf("View Markdown")).toBe(shown.indexOf("Open") + 1);
+      expect(labels(node, false)).toContain("View Markdown");
+    }
+    for (const node of [fileless, docless]) expect(labels(node)).not.toContain("View Markdown");
+    const view = find(actionsFor({ kind: "entity", node: BUG }, ctx, DEV), "View Markdown");
+    expect(view.run).toEqual({ kind: "markdown", id: BUG.id });
+    expect(view.state).toBe("enabled");
   });
 
   it("lets only the owner decline a move a merge proposes", () => {

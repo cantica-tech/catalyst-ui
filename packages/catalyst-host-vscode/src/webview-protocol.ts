@@ -28,6 +28,23 @@ export function parseWebviewMessage(message: unknown): OpenReferenceMessage | nu
   return { type: "openReference", id: msg.id };
 }
 
+/** A detail panel's View Markdown (REQ-000135-UVqkd7cL): open the item's markdown read-only. */
+export interface ViewMarkdownMessage {
+  type: "viewMarkdown";
+  id: string;
+}
+
+/** Validates a View Markdown message, untrusted like every webview message: a bounded, entity-shaped ID, or null. */
+export function parseMarkdownMessage(message: unknown): ViewMarkdownMessage | null {
+  if (typeof message !== "object" || message === null) return null;
+  const msg = message as { type?: unknown; id?: unknown };
+  if (msg.type !== "viewMarkdown") return null;
+  if (typeof msg.id !== "string") return null;
+  if (msg.id.length === 0 || msg.id.length > MAX_ID_LENGTH) return null;
+  if (!ENTITY_ID.test(msg.id)) return null;
+  return { type: "viewMarkdown", id: msg.id };
+}
+
 /** A directory document's link (vscode-IAM-000003-UVqkd7cL): open that user's, role's or group's document. */
 export interface OpenDirectoryMessage {
   type: "openDirectory";
