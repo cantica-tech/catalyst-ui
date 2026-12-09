@@ -45,6 +45,24 @@ export function parseMarkdownMessage(message: unknown): ViewMarkdownMessage | nu
   return { type: "viewMarkdown", id: msg.id };
 }
 
+/** A detail panel's action button (REQ-000136-UVqkd7cL): move the item's status, close it, or publish. */
+export interface PanelActionMessage {
+  type: "panelAction";
+  action: "status" | "close" | "publish";
+  id: string;
+}
+
+/** Validates a panel action's message, untrusted like every webview message: a known action and an entity-shaped ID. */
+export function parsePanelActionMessage(message: unknown): PanelActionMessage | null {
+  if (typeof message !== "object" || message === null) return null;
+  const msg = message as { type?: unknown; action?: unknown; id?: unknown };
+  if (msg.type !== "panelAction") return null;
+  if (msg.action !== "status" && msg.action !== "close" && msg.action !== "publish") return null;
+  if (typeof msg.id !== "string" || msg.id.length === 0 || msg.id.length > MAX_ID_LENGTH) return null;
+  if (!ENTITY_ID.test(msg.id)) return null;
+  return { type: "panelAction", action: msg.action, id: msg.id };
+}
+
 /** A directory document's link (vscode-IAM-000003-UVqkd7cL): open that user's, role's or group's document. */
 export interface OpenDirectoryMessage {
   type: "openDirectory";

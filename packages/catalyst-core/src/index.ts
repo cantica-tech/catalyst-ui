@@ -117,6 +117,7 @@ export {
   reportFromCheck,
   startAgentRun,
   startLocalServe,
+  unpublishedCount,
   watchCatalyst,
   watchProject,
 } from "./catalyst-source.js";

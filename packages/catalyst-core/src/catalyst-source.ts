@@ -19,7 +19,7 @@ import type {
   EntityDefinition,
 } from "./types.js";
 import { coerceJournal } from "./journal.js";
-import type { CheckJson, GraphJson, InboxJson, RunEventJson } from "./spec.js";
+import type { CheckJson, GraphJson, InboxJson, RunEventJson, ShareStatusJson } from "./spec.js";
 import type { Since } from "./since.js";
 import { fieldsOf, isRow } from "./graph-artifact.js";
 
@@ -398,6 +398,24 @@ function isInbox(value: unknown): value is InboxJson {
   );
 }
 
+/** Whether a served answer has a share status's shape: its driver and the files not yet published. */
+function isShare(value: unknown): value is ShareStatusJson {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as { driver?: unknown; dirty?: unknown; ahead?: unknown };
+  return (
+    typeof v.driver === "string" &&
+    Array.isArray(v.dirty) &&
+    v.dirty.every((d) => typeof d === "string") &&
+    (v.ahead === null || v.ahead === undefined || typeof v.ahead === "number")
+  );
+}
+
+/** How many changes of a share status are not yet published: the files changed and the commits ahead. */
+export function unpublishedCount(share: ShareStatusJson | undefined): number {
+  if (!share || share.driver === "local") return 0;
+  return share.dirty.length + (share.ahead ?? 0);
+}
+
 async function getJson(server: CatalystServer, path: string, signal?: AbortSignal): Promise<unknown> {
   const res = await fetch(`${server.url}/v1${path}`, { headers: { Authorization: `Bearer ${server.token}` }, signal });
   if (!res.ok) throw new Error(`catalyst serve ${path}: ${res.status}`);
@@ -410,7 +428,7 @@ export async function readThroughCatalyst(
   criterionRoot: string,
   signal?: AbortSignal,
 ): Promise<WatchUpdate> {
-  const [graph, check, journal, users, roles, definitions, inbox] = await Promise.all([
+  const [graph, check, journal, users, roles, definitions, inbox, share] = await Promise.all([
     getJson(server, "/graph", signal),
     getJson(server, "/check", signal),
     getJson(server, "/journal", signal),
@@ -418,6 +436,7 @@ export async function readThroughCatalyst(
     getJson(server, "/list?type=role", signal),
     getJson(server, "/definitions", signal).catch(() => ({ definitions: [] })), // a catalyst before 0.88.0 has none
     getJson(server, "/inbox", signal).catch(() => undefined), // the sidebar's Needs you; none when not served
+    getJson(server, "/share", signal).catch(() => undefined), // what is not yet published; local mode only
   ]);
   const model = modelFromGraph(graph as CatalystGraph, criterionRoot);
   return {
@@ -428,6 +447,7 @@ export async function readThroughCatalyst(
     roles: rolesFrom(roles),
     definitions: definitionsFrom(definitions),
     ...(isInbox(inbox) ? { inbox } : {}),
+    ...(isShare(share) ? { share } : {}),
   };
 }
 

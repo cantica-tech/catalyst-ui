@@ -154,6 +154,35 @@ export function childrenByParent(model: ChainModel): Map<string, ChainNode[]> {
   return byParent;
 }
 
+/**
+ * The open entities ready to close (REQ-000136-UVqkd7cL): every entity listed under them (`childrenByParent`, such as
+ * a requirement's steps) is closed, at least one. Returns, per entity ID, why: "all its 2 Steps are closed". Follows
+ * the types' grounding and closed states only, never a type's name.
+ */
+export function readyToClose(model: ChainModel): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [parentId, children] of childrenByParent(model)) {
+    const parent = model.nodes.get(parentId);
+    if (parent?.kind !== "artifact" || parent.closed || !children.length) continue;
+    if (!children.every((c) => c.kind === "artifact" && c.closed)) continue;
+    const prefixes = [...new Set(children.map((c) => (c.kind === "artifact" ? c.typePrefix : "")))];
+    const what = prefixes.length === 1 && prefixes[0] ? typeLabel(model, prefixes[0]).toLowerCase() : "children";
+    const count = String(children.length);
+    out.set(
+      parentId,
+      children.length === 1
+        ? `its one ${singular(model, prefixes[0])} is closed`
+        : `all its ${count} ${what} are closed`,
+    );
+  }
+  return out;
+}
+
+/** A type's singular name, for "its one step is closed". */
+function singular(model: ChainModel, prefix: string | undefined): string {
+  return (prefix && model.types?.get(prefix)?.name.toLowerCase()) ?? "child";
+}
+
 /** An entity and, recursively, what is listed under it; `seen` breaks a cycle of parents. */
 function entryOf(node: ChainNode, byParent: Map<string, ChainNode[]>, seen: Set<string>): EntityEntry {
   seen.add(node.id);
@@ -189,7 +218,7 @@ function typeFolder(
  * types). Types are in reading order (`orderTypes`); a type every one of
  * whose entities is listed under a parent has no folder of its own.
  */
-export function buildSidebar(model: ChainModel, inbox?: InboxLike): Sidebar {
+export function buildSidebar(model: ChainModel, inbox?: InboxLike, local?: { unpublished?: number }): Sidebar {
   const { artifacts, rules, domains } = buildTreeSections(model);
   const byPrefix = new Map(artifacts.sections.map((s) => [s.typePrefix, s.nodes]));
   const byParent = childrenByParent(model);
@@ -217,6 +246,19 @@ export function buildSidebar(model: ChainModel, inbox?: InboxLike): Sidebar {
       ...(item.evidence ? { evidence: { ...item.evidence } } : {}),
     };
   });
+  // What the UI itself sees waiting (REQ-000136-UVqkd7cL): what is ready to close, and what is not yet published.
+  for (const [id, why] of readyToClose(model)) {
+    needsYou.push({ kind: "ready-to-close", id, title: `Ready to close: ${why}`, entityId: id });
+  }
+  const unpublished = local?.unpublished ?? 0;
+  if (unpublished > 0) {
+    needsYou.push({
+      kind: "unpublished",
+      id: "criterion",
+      title: `${String(unpublished)} change${unpublished === 1 ? "" : "s"} not published`,
+      evidence: { count: unpublished },
+    });
+  }
 
   return {
     needsYou,

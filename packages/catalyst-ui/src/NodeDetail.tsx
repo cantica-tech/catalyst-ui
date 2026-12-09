@@ -14,6 +14,42 @@ export interface NodeDetailProps {
    * carries the item's ID (`markdownTarget`): the host reads the click, so the view stays host-agnostic.
    */
   markdownButton?: boolean;
+  /** Show Move to… beside the status, for a host that moves it (REQ-000136-UVqkd7cL). */
+  statusButton?: boolean;
+  /** Why the item is ready to close, for a host that offers its closing states (REQ-000136-UVqkd7cL). */
+  readyToClose?: string;
+  /** The criterion's changes not yet published, for a host that offers Publish my changes… (REQ-000136-UVqkd7cL). */
+  unpublished?: number;
+}
+
+/**
+ * What a panel button asks its host (REQ-000136-UVqkd7cL): `status`, move the item's status; `close`, move it to one
+ * of its closing states; `publish`, publish the criterion's changes. The button carries the action and the item's ID
+ * (`panelActionTarget`); the host decides and asks, so the view stays host-agnostic and read-only.
+ */
+export type PanelAction = "status" | "close" | "publish";
+
+/** The attributes that mark a panel action's button. */
+export const ACTION_ATTRIBUTE = "data-catalyst-action";
+export const ACTION_ID_ATTRIBUTE = "data-catalyst-id";
+
+/** The panel action a click landed on, or `undefined` for any other click. */
+export function panelActionTarget(target: EventTarget | null): { action: PanelAction; id: string } | undefined {
+  if (!(target instanceof Element)) return undefined;
+  const button = target.closest(`[${ACTION_ATTRIBUTE}]`);
+  const action = button?.getAttribute(ACTION_ATTRIBUTE);
+  const id = button?.getAttribute(ACTION_ID_ATTRIBUTE);
+  if ((action !== "status" && action !== "close" && action !== "publish") || !id) return undefined;
+  return { action, id };
+}
+
+/** A small button that asks the host for a panel action. */
+function ActionButton({ action, id, label }: { action: PanelAction; id: string; label: string }) {
+  return (
+    <button type="button" {...{ [ACTION_ATTRIBUTE]: action, [ACTION_ID_ATTRIBUTE]: id }} style={{ marginLeft: 8 }}>
+      {label}
+    </button>
+  );
 }
 
 /** The attribute that marks View Markdown's button with the item's ID. */
@@ -153,7 +189,16 @@ function DetailsSection({ node, references }: { node: ChainNode; references?: Re
  * either host's webview (the roadmap's "one protocol, three packages"
  * decision).
  */
-export function NodeDetail({ node, upstream, downstream, references, markdownButton }: NodeDetailProps) {
+export function NodeDetail({
+  node,
+  upstream,
+  downstream,
+  references,
+  markdownButton,
+  statusButton,
+  readyToClose,
+  unpublished,
+}: NodeDetailProps) {
   const status = statusOf(node);
   return (
     <div>
@@ -168,7 +213,24 @@ export function NodeDetail({ node, upstream, downstream, references, markdownBut
       <p>
         {node.kind} — {node.title}
       </p>
-      {status ? <p>Status: {status}</p> : null}
+      {status ? (
+        <p>
+          Status: {status}
+          {statusButton ? <ActionButton action="status" id={node.id} label="Move to…" /> : null}
+        </p>
+      ) : null}
+      {readyToClose ? (
+        <p>
+          Ready to close: {readyToClose}.
+          <ActionButton action="close" id={node.id} label="Close it…" />
+        </p>
+      ) : null}
+      {unpublished ? (
+        <p>
+          {unpublished} change{unpublished === 1 ? "" : "s"} not published.
+          <ActionButton action="publish" id={node.id} label="Publish my changes…" />
+        </p>
+      ) : null}
       <SignedOffByDetails node={node} />
       <RowDetails node={node} />
       <DetailsSection node={node} references={references} />

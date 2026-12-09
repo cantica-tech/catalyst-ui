@@ -70,6 +70,14 @@
         "title": "Catalyst: View Markdown"
       },
       {
+        "command": "catalyst.moveStatus",
+        "title": "Catalyst: Move to…"
+      },
+      {
+        "command": "catalyst.publish",
+        "title": "Catalyst: Publish My Changes…"
+      },
+      {
         "command": "catalyst.searchInstances",
         "title": "Search Items",
         "category": "Catalyst",
@@ -272,6 +280,14 @@
         },
         {
           "command": "catalyst.viewMarkdown",
+          "when": "false"
+        },
+        {
+          "command": "catalyst.moveStatus",
+          "when": "false"
+        },
+        {
+          "command": "catalyst.publish",
           "when": "false"
         }
       ]

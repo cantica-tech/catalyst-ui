@@ -1,4 +1,11 @@
-import { actionsFor, menuEntries, type MenuInput, type MenuSigner, type ShownAction } from "catalyst-app-model";
+import {
+  actionsFor,
+  menuEntries,
+  type MenuInput,
+  type MenuNode,
+  type MenuSigner,
+  type ShownAction,
+} from "catalyst-app-model";
 import {
   ActionError,
   actionArgs,
@@ -85,20 +92,68 @@ export class NodeActions {
     element: unknown,
   ): Promise<{ corpusRoot: string; projectRoot: string; shown: ShownAction[]; signer?: MenuSigner } | undefined> {
     const target = element ? menuNodeOf(element as InspectorTreeItem) : undefined;
-    if (!target) return undefined;
-    const model = this.deps.getModel(target.corpusRoot);
-    const projectRoot = this.deps.getProjectRoot(target.corpusRoot);
+    return target ? this.decided(target.corpusRoot, target.node) : undefined;
+  }
+
+  /** A menu node's actions in a deployment, decided for the signer; undefined when the deployment is not open. */
+  private async decided(
+    corpusRoot: string,
+    node: MenuNode,
+  ): Promise<{ corpusRoot: string; projectRoot: string; shown: ShownAction[]; signer?: MenuSigner } | undefined> {
+    const model = this.deps.getModel(corpusRoot);
+    const projectRoot = this.deps.getProjectRoot(corpusRoot);
     if (!model || !projectRoot) return undefined;
     const [signer, commands] = await Promise.all([
-      this.signer(target.corpusRoot, projectRoot),
-      this.commandsOf(target.corpusRoot, projectRoot),
+      this.signer(corpusRoot, projectRoot),
+      this.commandsOf(corpusRoot, projectRoot),
     ]);
     const shown = actionsFor(
-      target.node,
+      node,
       { model, trusted: vscode.workspace.isTrusted, commands, roleCheck: this.deps.roleCheck(projectRoot) },
       signer,
     );
-    return { corpusRoot: target.corpusRoot, projectRoot, shown, signer };
+    return { corpusRoot, projectRoot, shown, signer };
+  }
+
+  /**
+   * One of a node's actions, picked and run (REQ-000136-UVqkd7cL): the detail panel's Move to… and Close it…, Needs
+   * you's Publish my changes…. Only the actions `keep` keeps are offered, each decided for the signer as in the
+   * context menu; a refused one says why, an untrusted workspace says it offers none.
+   */
+  async pick(corpusRoot: string, node: MenuNode, keep: (a: ShownAction) => boolean, title: string): Promise<void> {
+    const found = await this.decided(corpusRoot, node);
+    if (!found) {
+      void vscode.window.showWarningMessage("Catalyst: this deployment is not open.");
+      return;
+    }
+    const offered = found.shown.filter(keep);
+    if (!offered.length) {
+      void vscode.window.showInformationMessage(
+        vscode.workspace.isTrusted
+          ? `Catalyst: ${title}: nothing to offer here.`
+          : `Catalyst: ${title}: the workspace is not trusted, so catalyst changes nothing from it. Trust the workspace first.`,
+      );
+      return;
+    }
+    const action =
+      offered.length === 1
+        ? offered[0]
+        : (
+            await vscode.window.showQuickPick(
+              offered.map((a) => ({
+                label: a.label,
+                description: a.state === "denied" ? `not allowed: ${a.reason ?? "refused"}` : a.detail,
+                action: a,
+              })),
+              { title: `Catalyst: ${title}` },
+            )
+          )?.action;
+    if (!action) return;
+    if (action.state === "denied") {
+      void vscode.window.showWarningMessage(`Catalyst: ${action.label}: ${action.reason ?? "not allowed"}.`);
+      return;
+    }
+    await this.perform(action, found.corpusRoot, found.projectRoot);
   }
 
   /** The entries of catalyst's own context menu for a node (REQ-000125-UVqkd7cL). */
