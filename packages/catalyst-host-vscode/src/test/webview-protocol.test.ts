@@ -1,6 +1,13 @@
 import * as assert from "assert";
 
-import { panelKeysFor, parseDirectoryMessage, parseWebviewMessage, webviewCsp } from "../webview-protocol.js";
+import { markdownAddress, parseMarkdownAddress } from "../markdown-view.js";
+import {
+  panelKeysFor,
+  parseDirectoryMessage,
+  parseMarkdownMessage,
+  parseWebviewMessage,
+  webviewCsp,
+} from "../webview-protocol.js";
 
 describe("webview protocol (B-02, B-10, B-11)", () => {
   it("accepts only a well-formed openReference message", () => {
@@ -60,5 +67,36 @@ describe("webview protocol (B-02, B-10, B-11)", () => {
     assert.ok(csp.includes("form-action 'none'"));
     assert.ok(!csp.includes("unsafe-eval"));
     assert.ok(!csp.includes("unsafe-inline"));
+  });
+
+  it("accepts only a well-formed viewMarkdown message (REQ-000135)", () => {
+    assert.deepStrictEqual(parseMarkdownMessage({ type: "viewMarkdown", id: "BUG-000050-UVqkd7cL" }), {
+      type: "viewMarkdown",
+      id: "BUG-000050-UVqkd7cL",
+    });
+    for (const bad of [
+      null,
+      { type: "viewMarkdown" },
+      { type: "viewMarkdown", id: "" },
+      { type: "viewMarkdown", id: "x".repeat(201) },
+      { type: "viewMarkdown", id: "../../etc/passwd" },
+      { type: "openReference", id: "BUG-000050-UVqkd7cL" },
+    ]) {
+      assert.strictEqual(parseMarkdownMessage(bad), null, JSON.stringify(bad));
+    }
+  });
+
+  it("names a View Markdown tab after its item and round-trips its deployment (REQ-000135)", () => {
+    for (const root of ["/home/ada/.catalyst/projects/x/criterion", "C:\\Users\\ada\\crit érion?#&"]) {
+      const address = markdownAddress(root, "REQ-000135-UVqkd7cL");
+      assert.strictEqual(address.path, "/REQ-000135-UVqkd7cL.md");
+      assert.ok(!/[/?#&]/.test(address.query));
+      assert.deepStrictEqual(parseMarkdownAddress(address.path, address.query), {
+        corpusRoot: root,
+        id: "REQ-000135-UVqkd7cL",
+      });
+    }
+    assert.strictEqual(parseMarkdownAddress("/REQ-1.txt", "eA"), undefined);
+    assert.strictEqual(parseMarkdownAddress("/REQ-1.md", ""), undefined);
   });
 });

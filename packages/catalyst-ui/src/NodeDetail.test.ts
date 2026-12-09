@@ -2,7 +2,7 @@ import type { ArtifactNode, ChainNode, RowNode, RuleNode } from "catalyst-core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { NodeDetail } from "./NodeDetail.js";
+import { MARKDOWN_ATTRIBUTE, markdownTarget, NodeDetail } from "./NodeDetail.js";
 
 function rule(overrides: Partial<RuleNode> & { id: string }): ChainNode {
   return {
@@ -290,5 +290,19 @@ describe("NodeDetail entity references (REQ-000014)", () => {
     expect(html.match(/class="catalyst-ref"/g)).toHaveLength(2);
     expect(html).toContain('title="Node 20 — The runtime is Node 20."');
     expect(html).toContain("<pre><code>env-RUNTIME-000001-Ab3xR9pQ");
+  });
+
+  it("shows View Markdown only for a host that asks, the button carrying the item's ID (REQ-000135)", () => {
+    const node = bug({ id: "BUG-000050-UVqkd7cL" });
+    const without = renderToStaticMarkup(NodeDetail({ node, upstream: [], downstream: [] }));
+    expect(without).not.toContain("View Markdown");
+    const html = renderToStaticMarkup(NodeDetail({ node, upstream: [], downstream: [], markdownButton: true }));
+    expect(html).toContain(`${MARKDOWN_ATTRIBUTE}="BUG-000050-UVqkd7cL"`);
+    expect(html).toContain("View Markdown");
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const button = page.querySelector(`[${MARKDOWN_ATTRIBUTE}]`);
+    expect(markdownTarget(button)).toBe("BUG-000050-UVqkd7cL");
+    expect(markdownTarget(page.querySelector("h1 code"))).toBeUndefined();
+    expect(markdownTarget(null)).toBeUndefined();
   });
 });

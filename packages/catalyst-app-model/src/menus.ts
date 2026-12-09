@@ -11,6 +11,7 @@ import type { ChainModel, ChainNode, MenuEntry, ModuleType, StudioAction, Studio
 
 import type { AttentionItem, Phase } from "./sidebar.js";
 import { typeRoles } from "./sidebar.js";
+import { markdownOf } from "./markdown.js";
 import { typeLabel } from "./tree.js";
 
 /** A node of the tree, as the menus see it. */
@@ -68,6 +69,8 @@ export interface MenuInput {
 /** What choosing a menu item does. */
 export type MenuRun =
   | { kind: "open"; id: string }
+  /** View Markdown: the item's text in a read-only tab (REQ-000135-UVqkd7cL). */
+  | { kind: "markdown"; id: string }
   | { kind: "read"; read: StudioRead }
   | {
       kind: "write";
@@ -631,6 +634,17 @@ function entityActions(ctx: MenuContext, node: ChainNode): MenuAction[] {
   const id = node.kind === "domain" ? node.code : node.id;
   const out: MenuAction[] = [
     { id: "open", label: "Open", group: "1_open", grant: { none: true }, run: { kind: "open", id: node.id } },
+    ...(markdownOf(node) === undefined
+      ? []
+      : [
+          {
+            id: "markdown",
+            label: "View Markdown",
+            group: "1_open",
+            grant: { none: true },
+            run: { kind: "markdown", id: node.id },
+          } satisfies MenuAction,
+        ]),
     read("impact-down", "What rests on it", { verb: "impact", id, direction: "down" }, "1_open"),
     read("impact-up", "What it rests on", { verb: "impact", id, direction: "up" }, "1_open"),
   ];
@@ -844,11 +858,11 @@ function nodeActions(node: MenuNode, ctx: MenuContext): MenuAction[] {
 
 /**
  * The actions a node offers, each with whether the signer may run it, sorted by group then label. In an untrusted
- * workspace only reads and opening are offered.
+ * workspace only reads, opening and viewing the markdown are offered.
  */
 export function actionsFor(node: MenuNode, ctx: MenuContext, signer: MenuSigner | undefined): ShownAction[] {
   return nodeActions(node, ctx)
-    .filter((a) => ctx.trusted || a.run.kind === "read" || a.run.kind === "open")
+    .filter((a) => ctx.trusted || a.run.kind === "read" || a.run.kind === "open" || a.run.kind === "markdown")
     .map((a) => ({ ...a, ...decide(a.grant, signer, ctx.roleCheck) }))
     .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 }

@@ -64,6 +64,7 @@ import {
   SEND_TO_AGENT_CHAT_COMMAND,
   SET_UP_FOLDER_COMMAND,
   SHOW_DETAIL_COMMAND,
+  VIEW_MARKDOWN_COMMAND,
   SWITCH_UI_MODULE_COMMAND,
   TRACK_SETTING,
   VIEW_ID,
@@ -75,7 +76,7 @@ import {
 } from "./constants.js";
 import type { DeploymentTarget, RegisteredDeployment } from "./vscode/deployments.js";
 import { journalByCorpus, setupDeployment } from "./vscode/deployments.js";
-import { buildNodeDetail, buildReferenceTable, referencesForNode } from "catalyst-app-model";
+import { buildNodeDetail, buildReferenceTable, markdownOf, referencesForNode } from "catalyst-app-model";
 import { groupDocument, roleDocument, userDocument } from "./directory.js";
 import { ChainInspectorProvider, type InspectorTreeItem } from "./vscode/inspector.js";
 import { buildSearchItems, NO_DEPLOYMENT, NOT_LOGGED_IN, SEARCH_OPTIONS, searchSelection } from "./instance-search.js";
@@ -103,7 +104,9 @@ import {
 import { PANEL_GROUPING_SETTING, readGrouping, targetColumn, type OpenDetailPanel } from "./panel-groups.js";
 import { devcontainerMount, environmentLabel, unreachableAdvice } from "./remote.js";
 import { renderWebviewHtml } from "./vscode/webview-html.js";
-import { panelKeysFor, parseDirectoryMessage, parseWebviewMessage } from "./webview-protocol.js";
+import { panelKeysFor, parseDirectoryMessage, parseMarkdownMessage, parseWebviewMessage } from "./webview-protocol.js";
+import { MARKDOWN_SCHEME } from "./markdown-view.js";
+import { MarkdownProvider } from "./vscode/markdown-provider.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   const host = new VscodeHost(context);
@@ -112,6 +115,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const storagePath = context.globalStorageUri.fsPath;
 
   const provider = new ChainInspectorProvider(context.extensionUri);
+  // View Markdown's read-only tabs (REQ-000135-UVqkd7cL), served from the models the tree already loaded.
+  const markdownProvider = new MarkdownProvider((corpusRoot) => provider.getModel(corpusRoot));
+  context.subscriptions.push(
+    markdownProvider,
+    vscode.workspace.registerTextDocumentContentProvider(MARKDOWN_SCHEME, markdownProvider),
+  );
 
   // One Instances view, every deployment a top-level entry of it (REQ-000068-UVqkd7cL), drawn by the extension in a
   // webview from this provider's tree, with catalyst's own context menu (REQ-000125-UVqkd7cL): `instancesView`, made
@@ -309,6 +318,7 @@ export function activate(context: vscode.ExtensionContext): void {
     roleCheck: (projectRoot) => readCatalystPointer(projectRoot)?.role_check,
     run: (projectRoot, args) => runAction(projectRoot, args),
     showDetail: (corpusRoot, id) => void vscode.commands.executeCommand(SHOW_DETAIL_COMMAND, corpusRoot, id),
+    viewMarkdown: (corpusRoot, id) => void vscode.commands.executeCommand(VIEW_MARKDOWN_COMMAND, corpusRoot, id),
     runAgent: async (projectRoot, command, args) => {
       const agent = parseChatAgents(projectRoot).at(0) ?? defaultChatAgent(projectRoot);
       if (!agent) {
@@ -1043,10 +1053,12 @@ export function activate(context: vscode.ExtensionContext): void {
   /** Every open panel of one deployment, after its watcher fired. */
   function refreshDetailPanelsFor(corpusRoot: string): void {
     for (const key of panelKeysFor(panelOwners, corpusRoot)) refreshPanel(key);
+    markdownProvider.refresh(corpusRoot);
   }
 
   function refreshAllDetailPanels(): void {
     for (const key of detailPanels.keys()) refreshPanel(key);
+    markdownProvider.refreshAll();
   }
 
   /**
@@ -1195,6 +1207,11 @@ export function activate(context: vscode.ExtensionContext): void {
       // A click on an entity reference opens that entity, in this
       // project (REQ-000014-UVqkd7cL); anything else is ignored.
       created.webview.onDidReceiveMessage((message: unknown) => {
+        const markdown = parseMarkdownMessage(message);
+        if (markdown) {
+          void vscode.commands.executeCommand(VIEW_MARKDOWN_COMMAND, project, markdown.id);
+          return;
+        }
         const link = parseDirectoryMessage(message);
         if (link) {
           void vscode.commands.executeCommand(OPEN_DIRECTORY_COMMAND, link.kind, link.name);
@@ -1252,9 +1269,17 @@ export function activate(context: vscode.ExtensionContext): void {
           type: "node",
           kernelVersionInfo: getKernelVersionInfo(corpusRoot),
           references: referencesForNode(model, payload),
+          viewMarkdown: markdownOf(payload.node) !== undefined,
           ...payload,
         };
       });
+    }),
+    // The item's markdown, read-only, beside its panel (REQ-000135-UVqkd7cL).
+    vscode.commands.registerCommand(VIEW_MARKDOWN_COMMAND, async (corpusRoot: string, nodeId: string) => {
+      const doc = await vscode.workspace.openTextDocument(MarkdownProvider.uri(corpusRoot, nodeId));
+      const shown =
+        doc.languageId === "markdown" ? doc : await vscode.languages.setTextDocumentLanguage(doc, "markdown");
+      await vscode.window.showTextDocument(shown, { viewColumn: vscode.ViewColumn.Beside, preview: true });
     }),
   );
 

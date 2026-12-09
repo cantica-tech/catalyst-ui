@@ -177,6 +177,61 @@ describe("InstancesTree (REQ-000125)", () => {
     expect(onExpand).toHaveBeenCalledWith("d/bugs", false);
   });
 
+  it("scrolls to a row when it is selected or revealed, never when the rows are only rebuilt (BUG-000050)", () => {
+    const scrolled: (string | undefined)[] = [];
+    const scroll = vi.fn(function (this: HTMLElement) {
+      scrolled.push(this.dataset.id);
+    });
+    const proto = Element.prototype as { scrollIntoView?: unknown }; // jsdom draws nothing, so it scrolls nothing
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    vi.stubGlobal("CSS", { escape: (id: string) => id }); // jsdom has no CSS.escape; these ids need none
+    const draw = (roots: InstancesNode[], expanded: Record<string, boolean>, selected?: string, revealed?: number) => {
+      act(() => {
+        root.render(
+          <InstancesTree
+            roots={roots}
+            loggedIn
+            expanded={expanded}
+            onExpand={vi.fn()}
+            selected={selected}
+            revealed={revealed}
+            onSelect={vi.fn()}
+            onClick={vi.fn()}
+            onMenu={vi.fn()}
+            onLogin={vi.fn()}
+          />,
+        );
+      });
+    };
+    const scrolledTo = () => scrolled;
+    try {
+      // revealed before its folder is open: scrolled to once the folder opens and the row is drawn
+      draw(TREE, {}, "d/bugs/1", 1);
+      expect(scroll).not.toHaveBeenCalled();
+      draw(TREE, { "d/bugs": true }, "d/bugs/1", 1);
+      expect(scrolledTo()).toEqual(["d/bugs/1"]);
+      // a refresh and an hourglass patch rebuild the rows: the person's scrolling is left alone
+      draw(structuredClone(TREE), { "d/bugs": true }, "d/bugs/1", 1);
+      const turn = (nodes: InstancesNode[]): InstancesNode[] =>
+        nodes.map((n) => ({
+          ...n,
+          label: n.id === "d/bugs/1" ? "BUG-1 ⏳" : n.label,
+          ...(n.children ? { children: turn(n.children) } : {}),
+        }));
+      const patched = turn(TREE);
+      draw(patched, { "d/bugs": true }, "d/bugs/1", 1);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      // another selection scrolls; revealing the selected row again scrolls to it again
+      draw(patched, { "d/bugs": true }, "d/bugs", 1);
+      draw(patched, { "d/bugs": true }, "d/bugs", 2);
+      expect(scrolledTo()).toEqual(["d/bugs/1", "d/bugs", "d/bugs"]);
+    } finally {
+      proto.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows only why and the login while no one is logged in", () => {
     const onLogin = vi.fn();
     act(() => {
