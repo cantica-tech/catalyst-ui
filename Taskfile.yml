@@ -23,18 +23,10 @@ vars:
   # in PATH is the permanent fix — this just unblocks tasks in the meantime).
   CODE_BIN:
     sh: command -v code 2>/dev/null || echo "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
-  # The Marketplace token: from the macOS keychain item that VSCE_KEYCHAIN_SERVICE / VSCE_KEYCHAIN_ACCOUNT name
-  # (set in the publisher's shell), else VSCE_PAT as the environment has it; empty elsewhere (CI, Linux).
-  VSCE_PAT:
-    sh: |
-      if [ -n "${VSCE_KEYCHAIN_SERVICE:-}" ] && [ -n "${VSCE_KEYCHAIN_ACCOUNT:-}" ] && command -v security >/dev/null 2>&1; then
-        security find-generic-password -s "$VSCE_KEYCHAIN_SERVICE" -a "$VSCE_KEYCHAIN_ACCOUNT" -w | jq -r '.value'
-      else
-        printf '%s' "${VSCE_PAT:-}"
-      fi
-
-env:
-  VSCE_PAT: "{{.VSCE_PAT}}"
+  # The keychain item holding the Marketplace publishing app's sign-in, JSON {tenant, clientId, secret}: the
+  # Entra app that is a member of package.json's publisher. Azure DevOps retired the Personal Access Tokens the
+  # Marketplace used to take on 2026-12-01, so publishing signs in with Microsoft Entra ID instead.
+  MARKETPLACE_KEYCHAIN_SERVICE: '{{.MARKETPLACE_KEYCHAIN_SERVICE | default "catalyst-marketplace-publisher"}}'
 
 tasks:
   install:
@@ -109,13 +101,27 @@ tasks:
         "{{.CODE_BIN}}" --install-extension catalyst-host-vscode.vsix
 
   publish:vscode-extension:
-    desc: "Publish catalyst-host-vscode to the VS Code Marketplace, where it gets signed as part of publishing (needs VSCE_PAT set to a real Azure DevOps token scoped Marketplace: Manage for package.json's registered publisher — see marketplace.visualstudio.com/manage)"
+    desc: "Publish catalyst-host-vscode to the VS Code Marketplace, where it gets signed as part of publishing. Signs in with Microsoft Entra ID (vsce --azure-credential): as the publishing app whose sign-in the macOS keychain item MARKETPLACE_KEYCHAIN_SERVICE holds (default catalyst-marketplace-publisher), else as whatever Azure sign-in the environment has (AZURE_CLIENT_ID/AZURE_TENANT_ID/AZURE_CLIENT_SECRET, az login, azure/login in CI). The identity must be a member of package.json's publisher at marketplace.visualstudio.com/manage"
     dir: packages/catalyst-host-vscode
     cmds:
       # Build every workspace first (project references), as release-vsix.mjs does: on a fresh checkout or
       # release-tag worktree the extension's own build otherwise fails on catalyst-core's missing types.
       - npm --prefix ../.. run typecheck
-      - npm run publish
+      - |
+        set -e
+        # The app's sign-in goes to vsce through the environment, never the command line or the terminal.
+        if command -v security >/dev/null 2>&1 \
+          && ITEM="$(security find-generic-password -s "{{.MARKETPLACE_KEYCHAIN_SERVICE}}" -w 2>/dev/null)"; then
+          AZURE_TENANT_ID="$(printf '%s' "$ITEM" | jq -r '.tenant')"
+          AZURE_CLIENT_ID="$(printf '%s' "$ITEM" | jq -r '.clientId')"
+          AZURE_CLIENT_SECRET="$(printf '%s' "$ITEM" | jq -r '.secret')"
+          export AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET
+          unset ITEM
+          echo "Signing in to the Marketplace as the publishing app $AZURE_CLIENT_ID."
+        else
+          echo "No keychain item {{.MARKETPLACE_KEYCHAIN_SERVICE}}: signing in to the Marketplace with the environment's Azure sign-in."
+        fi
+        npm run publish -- --azure-credential
 
   release:vsix:
     desc: "Package the extension and copy the .vsix, with a manifest.json naming the catalyst kernel versions it works with (package.json catalyst.kernelVersion), into PUBLISH_DIR/catalyst/vsix/v<version>/ (a distribution repository checkout) — no commit, no push"
