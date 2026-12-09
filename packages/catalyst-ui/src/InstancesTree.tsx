@@ -14,6 +14,11 @@ export interface InstancesTreeProps {
   expanded: Record<string, boolean>;
   onExpand: (id: string, open: boolean) => void;
   selected?: string;
+  /**
+   * How many times the host has revealed the selected row (the search, a detail panel coming to the front): each
+   * new count scrolls it into view once, even when it was already selected (BUG-000050-UVqkd7cL).
+   */
+  revealed?: number;
   onSelect: (id: string) => void;
   onClick: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
@@ -95,15 +100,23 @@ export function ancestorsOf(roots: InstancesNode[], id: string): string[] | unde
 }
 
 export function InstancesTree(props: InstancesTreeProps): ReactElement {
-  const { roots, loggedIn, expanded, selected } = props;
+  const { roots, loggedIn, expanded, selected, revealed = 0 } = props;
   const rows = useMemo(() => visibleRows(roots, expanded), [roots, expanded]);
   const ref = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
+  // The selection and reveal already scrolled to: new rows (a refresh, a bug's hourglass turning) never scroll the
+  // tree back while the person scrolls it (BUG-000050-UVqkd7cL).
+  const scrolledTo = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!selected) return;
-    ref.current?.querySelector(`[data-id="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selected, rows]);
+    const target = `${selected}\0${String(revealed)}`;
+    if (scrolledTo.current === target) return;
+    const row = ref.current?.querySelector(`[data-id="${CSS.escape(selected)}"]`);
+    if (!row) return; // a revealed row whose rows above open in a later render: scrolled to once it is drawn
+    row.scrollIntoView({ block: "nearest" });
+    scrolledTo.current = target;
+  }, [selected, revealed, rows]);
 
   if (!loggedIn) {
     return (
