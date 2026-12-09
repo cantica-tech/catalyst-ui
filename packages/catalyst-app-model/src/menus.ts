@@ -281,6 +281,33 @@ function agentAction(ctx: MenuContext, name: string, label?: string): MenuAction
   ];
 }
 
+/**
+ * Publish my changes…: the criterion's changes, published (`catalyst share push`), from the deployment's menu, Needs
+ * you and the detail panel (REQ-000136-UVqkd7cL). The dialog shows what goes out; its yes is the assent (law L3).
+ */
+export function publishAction(group: MenuGroup = "5_share"): MenuAction {
+  return {
+    id: "share-push",
+    label: "Publish my changes…",
+    group,
+    detail: "a pull request on git; your yes in the dialog is the assent (law L3)",
+    grant: { cmd: "share" },
+    run: {
+      kind: "write",
+      confirm: "Publish",
+      inputs: [
+        {
+          key: "intent",
+          prompt: "What the change is (commit message, pull request title)",
+          kind: "text",
+          required: true,
+        },
+      ],
+      build: (v) => ({ verb: "share-push", intent: v.intent }),
+    },
+  };
+}
+
 function deploymentActions(ctx: MenuContext): MenuAction[] {
   return [
     read("check", "Check now", { verb: "check" }, "1_open"),
@@ -292,26 +319,7 @@ function deploymentActions(ctx: MenuContext): MenuAction[] {
       grant: { none: true },
       run: { kind: "write", confirm: "Bring in", inputs: [], build: () => ({ verb: "share-pull" }) },
     },
-    {
-      id: "share-push",
-      label: "Publish my changes…",
-      group: "5_share",
-      detail: "a pull request on git; your yes in the dialog is the assent (law L3)",
-      grant: { cmd: "share" },
-      run: {
-        kind: "write",
-        confirm: "Publish",
-        inputs: [
-          {
-            key: "intent",
-            prompt: "What the change is (commit message, pull request title)",
-            kind: "text",
-            required: true,
-          },
-        ],
-        build: (v) => ({ verb: "share-push", intent: v.intent }),
-      },
-    },
+    publishAction(),
     read("share-status", "Sharing: status", { verb: "share-status" }, "5_share"),
     read("share-info", "Sharing: driver", { verb: "share-info" }, "5_share"),
     read("migrate", "What am I behind on", { verb: "migrate" }, "6_framework"),
@@ -462,6 +470,14 @@ function attentionActions(ctx: MenuContext, item: AttentionItem): MenuAction[] {
     }
     case "overdue":
       return [...open, ...(entity ? stateActions(ctx, entity) : [])];
+    case "ready-to-close": {
+      // its closing states only (REQ-000136-UVqkd7cL)
+      const closing = new Set(entity ? (typeOf(ctx, entity)?.closed_states ?? []) : []);
+      const moves = entity ? stateActions(ctx, entity).filter((a) => closing.has(a.id.slice("status:".length))) : [];
+      return [...open, ...moves.map((a): MenuAction => ({ ...a, group: "4_decide" }))];
+    }
+    case "unpublished":
+      return [publishAction("4_decide")];
     default:
       return open;
   }

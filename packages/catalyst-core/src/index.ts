@@ -1,5 +1,5 @@
 /** This package's version; equals package.json and the repository's version.txt (tested). */
-export const VERSION = "0.85.0";
+export const VERSION = "0.86.0";
 
 export {
   KERNEL_VERSION_FLOOR,
@@ -117,6 +117,7 @@ export {
   reportFromCheck,
   startAgentRun,
   startLocalServe,
+  unpublishedCount,
   watchCatalyst,
   watchProject,
 } from "./catalyst-source.js";

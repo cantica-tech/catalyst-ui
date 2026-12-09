@@ -5,7 +5,7 @@
  * "Architecture" decision (one protocol, three packages).
  */
 
-import type { InboxJson } from "./spec.js";
+import type { InboxJson, ShareStatusJson } from "./spec.js";
 
 export type NodeKind = "work-item" | "artifact" | "row" | "rule" | "domain";
 
@@ -237,6 +237,8 @@ export interface WatchUpdate {
   definitions: EntityDefinition[];
   /** What waits for a person (`GET /v1/inbox`); absent when catalyst does not serve it. */
   inbox?: InboxJson;
+  /** The criterion's sharing (`GET /v1/share`, local mode): what is not yet published (REQ-000136-UVqkd7cL). */
+  share?: ShareStatusJson;
 }
 
 /** One deployed definition (`definitions/<slug>.md`): what a type or a kernel record is, in a sentence or two. */
@@ -293,6 +295,12 @@ export type WebviewPayload = {
       type: "node";
       /** The host opens the item's markdown read-only: the panel shows View Markdown (REQ-000135-UVqkd7cL). */
       viewMarkdown?: boolean;
+      /** The host moves the item's status: the panel shows Move to… beside it (REQ-000136-UVqkd7cL). */
+      moveStatus?: boolean;
+      /** Why the item is ready to close (all its children closed): the panel offers its closing states. */
+      readyToClose?: string;
+      /** The criterion's changes not yet published, when any: the panel offers Publish my changes…. */
+      unpublished?: number;
     } & NodeDetailPayload)
   | {
       type: "directory-user";

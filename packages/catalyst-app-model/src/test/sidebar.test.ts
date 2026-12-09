@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChainModel, ChainNode, ModuleType } from "catalyst-core";
 
-import { buildSidebar, childrenByParent, healthLine, phaseOf, typeRoles } from "../sidebar.js";
+import { buildSidebar, childrenByParent, healthLine, phaseOf, readyToClose, typeRoles } from "../sidebar.js";
 
 type Field = ModuleType["fields"][number];
 
@@ -216,6 +216,48 @@ describe("buildSidebar", () => {
       { kind: "unrecorded-commit", id: "abc1234", title: "a commit" },
     ]);
     expect(buildSidebar(model).needsYou).toEqual([]);
+  });
+});
+
+describe("readyToClose (REQ-000136)", () => {
+  const step = (id: string, parent: string, closed: boolean) =>
+    art(id, closed ? "done" : "planned", { Parent: [parent] }, closed);
+
+  it("offers an open entity whose children are all closed, and says why", () => {
+    const model = modelOf([
+      art("REQ-000001", "Active"),
+      step("STEP-000001", "REQ-000001", true),
+      step("STEP-000002", "REQ-000001", true),
+      art("REQ-000002", "Active"),
+      step("STEP-000003", "REQ-000002", true),
+      step("STEP-000004", "REQ-000002", false),
+      art("REQ-000003", "Active"),
+      art("REQ-000004", "Completed", {}, true),
+      step("STEP-000005", "REQ-000004", true),
+      art("BUG-000001", "Fixed"),
+      step("STEP-000006", "BUG-000001", true),
+    ]);
+    const ready = readyToClose(model);
+    expect([...ready.keys()].sort()).toEqual(["BUG-000001", "REQ-000001"]);
+    expect(ready.get("REQ-000001")).toBe("all its 2 steps are closed");
+    expect(ready.get("BUG-000001")).toMatch(/^its one .+ is closed$/);
+  });
+
+  it("lists what is ready to close and what is not yet published in Needs you", () => {
+    const model = modelOf([art("REQ-000001", "Active"), step("STEP-000001", "REQ-000001", true)]);
+    const { needsYou } = buildSidebar(model, { items: [] }, { unpublished: 3 });
+    expect(needsYou).toEqual([
+      {
+        kind: "ready-to-close",
+        id: "REQ-000001",
+        title: expect.stringMatching(/^Ready to close: /),
+        entityId: "REQ-000001",
+      },
+      { kind: "unpublished", id: "criterion", title: "3 changes not published", evidence: { count: 3 } },
+    ]);
+    expect(buildSidebar(model, { items: [] }, { unpublished: 0 }).needsYou.map((i) => i.kind)).toEqual([
+      "ready-to-close",
+    ]);
   });
 });
 

@@ -393,6 +393,8 @@ export const PREVIEWABLE = new Set([
 /** A previewable action's preview: its arguments with `--preview`, without `--json`; undefined for another verb. */
 export function previewArgs(action: unknown): string[] | undefined {
   const verb = (action as { verb?: unknown } | undefined)?.verb;
+  // publishing previews with what is not yet published: `share push` without --yes stops at its own preview (exit 3)
+  if (verb === "share-push") return ["share", "status"];
   if (typeof verb !== "string" || !PREVIEWABLE.has(verb)) return undefined;
   return [...verbArgs(action).filter((x) => x !== "--json"), "--preview"];
 }

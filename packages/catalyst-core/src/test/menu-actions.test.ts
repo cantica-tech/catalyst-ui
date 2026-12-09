@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ActionError, actionArgs, previewArgs, readArgs } from "../actions.js";
+import { unpublishedCount } from "../catalyst-source.js";
 
 const BUG = "BUG-000042-Ab3xR9pQ";
 
@@ -115,6 +116,8 @@ describe("the verbs the tree's context menus add (vscode-INSPECTOR-000004, studi
       "--preview",
     ]);
     expect(previewArgs({ verb: "freeze", item: "BUG", intent: "i" })).toBeUndefined();
+    // publishing previews with what is not yet published, read-only (REQ-000136)
+    expect(previewArgs({ verb: "share-push", intent: "i" })).toEqual(["share", "status"]);
     expect(
       actionArgs({
         verb: "link",
@@ -156,5 +159,15 @@ describe("readArgs: what the tree's menus may read", () => {
     expect(() => readArgs({ verb: "rm" })).toThrow(/not a read/);
     expect(() => readArgs({ verb: "view", id: "--all" })).toThrow(ActionError);
     expect(() => readArgs({ verb: "list", type: "BUG", filter: "no-equals" })).toThrow(ActionError);
+  });
+});
+
+describe("unpublishedCount (REQ-000136)", () => {
+  it("counts the files changed and the commits ahead, none for a criterion not shared", () => {
+    const share = { driver: "git", location: "x", branch: "criterion", mode: "home" };
+    expect(unpublishedCount({ ...share, dirty: ["a.md", "b.md"], ahead: 1, behind: 0 })).toBe(3);
+    expect(unpublishedCount({ ...share, dirty: [], ahead: null, behind: null })).toBe(0);
+    expect(unpublishedCount({ ...share, driver: "local", dirty: ["a.md"], ahead: null, behind: null })).toBe(0);
+    expect(unpublishedCount(undefined)).toBe(0);
   });
 });
