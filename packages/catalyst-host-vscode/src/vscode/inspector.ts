@@ -22,6 +22,7 @@ import {
   formatNodeLabel,
   healthLine,
   type AttentionItem,
+  type ChildGroup,
   type EntityEntry,
   type InboxLike,
   type PhaseFolder,
@@ -69,7 +70,9 @@ export type InspectorTreeItem =
   | { type: "phase-folder"; corpusRoot: string; typePrefix: string; folder: PhaseFolder }
   | { type: "rule-type-section"; corpusRoot: string; section: RuleTypeSection }
   | { type: "domain-section"; corpusRoot: string; nodes: ChainNode[] }
-  | { type: "node"; corpusRoot: string; node: ChainNode; children?: EntityEntry[] }
+  | { type: "node"; corpusRoot: string; node: ChainNode; children?: EntityEntry[]; groups?: ChildGroup[] }
+  /** An entity's children of one type (REQ-000137-UVqkd7cL): a folder of its own, never an entity. */
+  | { type: "child-group"; corpusRoot: string; parent: ChainNode; group: ChildGroup }
   | { type: "row-section"; corpusRoot: string; section: RowSection }
   | { type: "row-group"; corpusRoot: string; group: RowGroup }
   | { type: "journal-entry"; corpusRoot: string }
@@ -344,6 +347,16 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
           : vscode.TreeItemCollapsibleState.Collapsed,
       );
     }
+    if (element.type === "child-group") {
+      // the type's plural name and how many it holds, collapsed (REQ-000137-UVqkd7cL)
+      const item = new vscode.TreeItem(
+        `${element.group.label} (${String(element.group.count)})`,
+        vscode.TreeItemCollapsibleState.Collapsed,
+      );
+      const model = this.getModel(element.corpusRoot);
+      if (model) item.iconPath = this.typeIcon(model, element.group.typePrefix);
+      return item;
+    }
     if (element.type === "rule-type-section") {
       const item = new vscode.TreeItem(
         `${element.section.label} (${element.section.nodes.length})`,
@@ -568,6 +581,11 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
     return found;
   }
 
+  /** An entity's node, with what is listed under it. */
+  private entryItem(corpusRoot: string, entry: EntityEntry): InspectorTreeItem {
+    return { type: "node", corpusRoot, node: entry.node, children: entry.children, groups: entry.groups };
+  }
+
   private childrenOf(element?: InspectorTreeItem): InspectorTreeItem[] {
     if (!element) {
       const instances: InspectorTreeItem[] = [...this.deployments.values()].map((view) => ({
@@ -597,20 +615,22 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
       }));
     }
     if (element.type === "phase-folder") {
-      return element.folder.entries.map((entry) => ({
-        type: "node",
-        corpusRoot: element.corpusRoot,
-        node: entry.node,
-        children: entry.children,
-      }));
+      return element.folder.entries.map((entry) => this.entryItem(element.corpusRoot, entry));
     }
     if (element.type === "node") {
-      return (element.children ?? []).map((entry) => ({
-        type: "node",
-        corpusRoot: element.corpusRoot,
-        node: entry.node,
-        children: entry.children,
-      }));
+      // its children, by type when its type can hold several (REQ-000137-UVqkd7cL)
+      if (element.groups?.length) {
+        return element.groups.map((group) => ({
+          type: "child-group",
+          corpusRoot: element.corpusRoot,
+          parent: element.node,
+          group,
+        }));
+      }
+      return (element.children ?? []).map((entry) => this.entryItem(element.corpusRoot, entry));
+    }
+    if (element.type === "child-group") {
+      return element.group.entries.map((entry) => this.entryItem(element.corpusRoot, entry));
     }
     if (element.type === "rule-type-section") {
       return element.section.nodes.map((node) => ({

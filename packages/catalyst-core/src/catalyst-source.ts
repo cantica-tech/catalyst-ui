@@ -144,6 +144,8 @@ export function modelFromGraph(graph: CatalystGraph, criterionRoot: string): Cha
         fields: t.fields,
         grounding: t.grounding,
         grounding_field: t.grounding_field,
+        // kernel 0.134.0 (REQ-000137-UVqkd7cL); an older kernel sends none
+        ...(t.parent_field !== undefined ? { parent_field: t.parent_field } : {}),
       },
     ]),
   );

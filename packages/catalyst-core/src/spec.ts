@@ -447,6 +447,8 @@ export interface GraphTypeJson {
   location: string | null;
   grounding: string | null;
   grounding_field: string | null;
+  /** The reference field whose first target this type's entities are shown under, when it is not the grounding field (kernel >= 0.134.0). */
+  parent_field?: string | null;
   fields: {
     name: string;
     kind: string;

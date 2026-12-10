@@ -3,7 +3,18 @@ import { describe, expect, it } from "vitest";
 
 import type { ChainModel, ChainNode, ModuleType } from "catalyst-core";
 
-import { buildSidebar, childrenByParent, healthLine, phaseOf, readyToClose, typeRoles } from "../sidebar.js";
+import {
+  buildSidebar,
+  childrenByParent,
+  childTypesOf,
+  healthLine,
+  parentFieldOf,
+  phaseOf,
+  readyToClose,
+  typeRoles,
+  type EntityEntry,
+  type Sidebar,
+} from "../sidebar.js";
 
 type Field = ModuleType["fields"][number];
 
@@ -269,5 +280,292 @@ describe("healthLine", () => {
     expect(healthLine({ errorCount: 0, warningCount: 0 }, null)).toBe("✅ check passes");
     expect(healthLine(undefined, "0.125.1")).toBe("kernel 0.125.1");
     expect(healthLine()).toBe("");
+  });
+});
+
+/** REQ-000136-UVqkd7cL functional requirement 2, an offer to complete (rr-SE-006): no module type is named. */
+describe("REQ-000136 functional requirement 2: an offer to complete", () => {
+  const TYPES2: ModuleType[] = [
+    type("WIDGET", "Widgets", "required"),
+    type("PART", "Parts", "inherited", [ref("Whole", "WIDGET")], "Whole"),
+  ];
+  const whole = (id: string) => ({ Whole: [id] });
+
+  it("follows any module's grounding and closed states, naming no type", () => {
+    const model = modelOf(
+      [
+        art("WIDGET-000001", "doing"),
+        art("PART-000001", "done", whole("WIDGET-000001"), true),
+        art("PART-000002", "dropped", whole("WIDGET-000001"), true),
+        art("WIDGET-000002", "doing"),
+        art("PART-000003", "doing", whole("WIDGET-000002")),
+        art("WIDGET-000003", "doing"),
+      ],
+      TYPES2,
+    );
+    const ready = readyToClose(model);
+    expect([...ready.keys()]).toEqual(["WIDGET-000001"]);
+    expect(ready.get("WIDGET-000001")).toBe("all its 2 parts are closed");
+    expect(buildSidebar(model, { items: [] }, { unpublished: 0 }).needsYou.map((i) => [i.kind, i.id])).toEqual([
+      ["ready-to-close", "WIDGET-000001"],
+    ]);
+  });
+
+  it("leaves Needs you once a child reopens or the item itself closes", () => {
+    const reopened = modelOf(
+      [art("WIDGET-000001", "doing"), art("PART-000001", "doing", whole("WIDGET-000001"))],
+      TYPES2,
+    );
+    expect(readyToClose(reopened).size).toBe(0);
+    const closed = modelOf(
+      [art("WIDGET-000001", "done", {}, true), art("PART-000001", "done", whole("WIDGET-000001"), true)],
+      TYPES2,
+    );
+    expect(readyToClose(closed).size).toBe(0);
+    expect(buildSidebar(closed, { items: [] }, { unpublished: 0 }).needsYou).toEqual([]);
+  });
+});
+
+/**
+ * REQ-000137-UVqkd7cL, functional requirement by functional requirement (rr-SE-006): a module shaped like
+ * software-engineering 5.0.0, whose functional requirements inherit their grounding from a requirement and whose tests
+ * name their functional requirements in a `parent_field` (kernel 0.134.0). Nothing here is read by a type's name.
+ */
+const SE5: ModuleType[] = [
+  type("REQ", "Requirements", "required", [ref("Targets", "rule", "ref-list")]),
+  type("BUG", "Bugs", "required", [ref("Targets", "rule", "ref-list")]),
+  type("FR", "Functional requirements", "inherited", [ref("Requirement", "REQ")], "Requirement"),
+  type("STEP", "Steps", "inherited", [ref("Parent", "REQ|BUG")], "Parent"),
+  {
+    ...type("TEST", "Tests", "required", [
+      ref("Targets", "rule", "ref-list"),
+      ref("Functional requirements", "FR", "ref-list"),
+    ]),
+    parent_field: "Functional requirements",
+  },
+];
+const req = (id: string) => ({ Requirement: [id] });
+const parent = (id: string) => ({ Parent: [id] });
+const frs = (...ids: string[]) => ({ "Functional requirements": ids });
+
+/** Every entity node a sidebar's type folders hold, nested ones included, by ID. */
+function allNodeIds(s: Sidebar): string[] {
+  const walk = (e: EntityEntry): string[] => [e.node.id, ...e.children.flatMap(walk)];
+  return [...s.work.types, ...s.governance.types, ...s.record.types].flatMap((f) =>
+    f.phases.flatMap((p) => p.entries.flatMap(walk)),
+  );
+}
+
+/** The entry of an entity, wherever the sidebar lists it. */
+function entryIn(s: Sidebar, id: string): EntityEntry | undefined {
+  const walk = (entries: EntityEntry[]): EntityEntry | undefined => {
+    for (const e of entries) {
+      if (e.node.id === id) return e;
+      const found = walk(e.children);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return walk(s.work.types.flatMap((f) => f.phases.flatMap((p) => p.entries)));
+}
+
+describe("REQ-000137 functional requirement 1: an entity is listed under the entity its parent field names", () => {
+  it("lists a test under the functional requirement its parent field names", () => {
+    const model = modelOf(
+      [
+        art("REQ-000001", "doing"),
+        art("FR-000001", "doing", req("REQ-000001")),
+        art("TEST-000001", "new", frs("FR-000001")),
+      ],
+      SE5,
+    );
+    expect(
+      childrenByParent(model)
+        .get("FR-000001")
+        ?.map((n) => n.id),
+    ).toEqual(["TEST-000001"]);
+    const s = buildSidebar(model);
+    expect(entryIn(s, "FR-000001")?.children.map((e) => e.node.id)).toEqual(["TEST-000001"]);
+  });
+
+  it("lists a test naming several functional requirements under the first the model has, and nowhere else", () => {
+    const model = modelOf(
+      [
+        art("REQ-000001", "doing"),
+        art("FR-000001", "doing", req("REQ-000001")),
+        art("FR-000002", "doing", req("REQ-000001")),
+        art("TEST-000001", "new", frs("FR-000002", "FR-000001")),
+        art("TEST-000002", "new", frs("FR-000404", "FR-000001")),
+      ],
+      SE5,
+    );
+    const byParent = childrenByParent(model);
+    expect(byParent.get("FR-000002")?.map((n) => n.id)).toEqual(["TEST-000001"]);
+    expect(byParent.get("FR-000001")?.map((n) => n.id)).toEqual(["TEST-000002"]);
+    const ids = allNodeIds(buildSidebar(model));
+    expect(ids.filter((id) => id === "TEST-000001")).toHaveLength(1);
+    expect(ids.filter((id) => id === "TEST-000002")).toHaveLength(1);
+  });
+
+  it("gives a type all of whose entities are so listed no folder", () => {
+    const model = modelOf(
+      [
+        art("REQ-000001", "doing"),
+        art("FR-000001", "doing", req("REQ-000001")),
+        art("TEST-000001", "new", frs("FR-000001")),
+      ],
+      SE5,
+    );
+    const shown = buildSidebar(model).work.types.map((f) => f.typePrefix);
+    expect(shown).toContain("REQ");
+    expect(shown).not.toContain("FR");
+    expect(shown).not.toContain("TEST");
+  });
+
+  it("keeps a test listing no functional requirement, or only missing ones, in its type's folder", () => {
+    const model = modelOf(
+      [
+        art("REQ-000001", "doing"),
+        art("FR-000001", "doing", req("REQ-000001")),
+        art("TEST-000001", "new", frs("FR-000001")),
+        art("TEST-000002", "new"),
+        art("TEST-000003", "new", frs("FR-000404")),
+      ],
+      SE5,
+    );
+    const tests = buildSidebar(model).work.types.find((f) => f.typePrefix === "TEST");
+    expect(tests?.count).toBe(2);
+    expect(tests?.phases.flatMap((p) => p.entries.map((e) => e.node.id))).toEqual(["TEST-000002", "TEST-000003"]);
+  });
+
+  it("behaves as before with a kernel that serves no parent_field", () => {
+    const older = SE5.map((t) => {
+      if (t.prefix !== "TEST") return t;
+      const { parent_field: _dropped, ...rest } = t;
+      return rest;
+    });
+    const model = modelOf(
+      [
+        art("REQ-000001", "doing"),
+        art("FR-000001", "doing", req("REQ-000001")),
+        art("TEST-000001", "new", frs("FR-000001")),
+      ],
+      older,
+    );
+    expect(childrenByParent(model).has("FR-000001")).toBe(false);
+    const s = buildSidebar(model);
+    expect(s.work.types.find((f) => f.typePrefix === "TEST")?.count).toBe(1);
+    expect(entryIn(s, "FR-000001")?.children).toEqual([]);
+  });
+
+  it("keeps an inherited type under its grounding field, whatever parent field it also declares", () => {
+    expect(parentFieldOf(SE5.find((t) => t.prefix === "STEP"))).toBe("Parent");
+    expect(parentFieldOf({ ...SE5.find((t) => t.prefix === "FR")!, parent_field: "Other" })).toBe("Requirement");
+    expect(parentFieldOf(SE5.find((t) => t.prefix === "TEST"))).toBe("Functional requirements");
+    expect(parentFieldOf(SE5.find((t) => t.prefix === "REQ"))).toBeUndefined();
+  });
+});
+
+describe("REQ-000137 functional requirement 2: an entity's children are grouped by type", () => {
+  const model = modelOf(
+    [
+      art("REQ-000001", "doing"),
+      art("FR-000002", "doing", req("REQ-000001")),
+      art("FR-000001", "doing", req("REQ-000001")),
+      art("STEP-000001", "doing", parent("REQ-000001")),
+      art("STEP-000002", "new", parent("REQ-000001")),
+      art("TEST-000002", "new", frs("FR-000001")),
+      art("TEST-000001", "new", frs("FR-000001")),
+      art("TEST-000003", "new", frs("FR-000002")),
+      art("REQ-000002", "doing"),
+      art("STEP-000003", "doing", parent("REQ-000002")),
+      art("BUG-000001", "doing"),
+      art("STEP-000004", "doing", parent("BUG-000001")),
+    ],
+    SE5,
+  );
+  const s = buildSidebar(model);
+
+  it("groups a requirement's functional requirements and steps, each with its plural name and count", () => {
+    const groups = entryIn(s, "REQ-000001")?.groups ?? [];
+    expect(groups.map((g) => [g.typePrefix, g.label, g.count, g.parentId])).toEqual([
+      ["FR", "Functional requirements", 2, "REQ-000001"],
+      ["STEP", "Steps", 2, "REQ-000001"],
+    ]);
+    expect(groups.map((g) => g.entries.map((e) => e.node.id))).toEqual([
+      ["FR-000001", "FR-000002"],
+      ["STEP-000001", "STEP-000002"],
+    ]);
+    // every child, group after group
+    expect(entryIn(s, "REQ-000001")?.children.map((e) => e.node.id)).toEqual([
+      "FR-000001",
+      "FR-000002",
+      "STEP-000001",
+      "STEP-000002",
+    ]);
+  });
+
+  it("lists a functional requirement's tests directly under it: its type holds children of one type only", () => {
+    const fr = entryIn(s, "FR-000001");
+    expect(fr?.groups).toEqual([]);
+    expect(fr?.children.map((e) => e.node.id)).toEqual(["TEST-000001", "TEST-000002"]);
+  });
+
+  it("gives a requirement with only steps its Steps group, and lists a bug's steps directly", () => {
+    expect(entryIn(s, "REQ-000002")?.groups.map((g) => [g.label, g.count])).toEqual([["Steps", 1]]);
+    const bug = entryIn(s, "BUG-000001");
+    expect(bug?.groups).toEqual([]);
+    expect(bug?.children.map((e) => e.node.id)).toEqual(["STEP-000004"]);
+  });
+
+  it("finds the types an entity can hold from the declarations alone, splitting a target on |", () => {
+    expect(childTypesOf(model, "REQ")).toEqual(["FR", "STEP"]);
+    expect(childTypesOf(model, "BUG")).toEqual(["STEP"]);
+    expect(childTypesOf(model, "FR")).toEqual(["TEST"]);
+    expect(childTypesOf(model, "TEST")).toEqual([]);
+  });
+
+  it("lists the groups in reading order, not by name", () => {
+    // Audits rest on Steps (a single reference), so they read after them though their name sorts first
+    const withAudits = [
+      ...SE5,
+      type("AUDIT", "Audits", "inherited", [ref("Requirement", "REQ"), ref("Step", "STEP")], "Requirement"),
+    ];
+    const m = modelOf(
+      [
+        art("REQ-000001", "doing"),
+        art("AUDIT-000001", "new", { Requirement: ["REQ-000001"], Step: ["STEP-000001"] }),
+        art("STEP-000001", "doing", parent("REQ-000001")),
+        art("FR-000001", "doing", req("REQ-000001")),
+      ],
+      withAudits,
+    );
+    expect(childTypesOf(m, "REQ")).toEqual(["FR", "STEP", "AUDIT"]);
+    expect(entryIn(buildSidebar(m), "REQ-000001")?.groups.map((g) => g.label)).toEqual([
+      "Functional requirements",
+      "Steps",
+      "Audits",
+    ]);
+  });
+
+  it("keeps each entity at exactly one node", () => {
+    const ids = allNodeIds(s);
+    expect(ids.length).toBe(new Set(ids).size);
+    expect(new Set(ids)).toEqual(new Set([...model.nodes.keys()]));
+  });
+
+  it("still reads every child, whatever its group, to say an entity is ready to close", () => {
+    const closing = (frClosed: boolean, stepClosed: boolean) =>
+      modelOf(
+        [
+          art("REQ-000001", "doing"),
+          art("FR-000001", frClosed ? "done" : "doing", req("REQ-000001"), frClosed),
+          art("STEP-000001", stepClosed ? "done" : "doing", parent("REQ-000001"), stepClosed),
+        ],
+        SE5,
+      );
+    expect(readyToClose(closing(true, false)).has("REQ-000001")).toBe(false);
+    expect(readyToClose(closing(false, true)).has("REQ-000001")).toBe(false);
+    expect(readyToClose(closing(true, true)).get("REQ-000001")).toBe("all its 2 children are closed");
   });
 });
