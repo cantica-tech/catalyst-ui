@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { actionArgs, readArgs, type ChainModel, type ChainNode, type ModuleType } from "catalyst-core";
+import { actionArgs, previewArgs, readArgs, type ChainModel, type ChainNode, type ModuleType } from "catalyst-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -357,5 +357,82 @@ describe("menuEntries (REQ-000125)", () => {
     expect(
       menuEntries(actionsFor({ kind: "entity", node: BUG }, ctx, undefined)).find((e) => e.label === "Move to")?.state,
     ).toBe("unknown");
+  });
+});
+
+/**
+ * REQ-000136-UVqkd7cL, functional requirement by functional requirement (rr-SE-006): what the detail panel's Move to…
+ * and Needs you's Publish my changes… offer, and the catalyst calls they make.
+ */
+describe("REQ-000136 functional requirement 1: status in the detail panel", () => {
+  const moves = (signer: MenuSigner | undefined, over: Partial<MenuContext> = {}) =>
+    actionsFor({ kind: "entity", node: BUG }, { ...ctx, ...over }, signer).filter((a) => a.id.startsWith("status:"));
+
+  it("offers the item's other states, marks the ones that close it, and runs catalyst status set with the reason", () => {
+    const offered = moves(ADMIN);
+    expect(offered.map((a) => a.label)).toEqual(["Move to Open", "Move to Fixed", "Move to Closed", "Move to WontFix"]);
+    expect(offered.filter((a) => a.detail === "closes it").map((a) => a.label)).toEqual([
+      "Move to Closed",
+      "Move to WontFix",
+    ]);
+    const close = find(offered, "Move to Closed");
+    expect(close.state).toBe("enabled");
+    if (close.run.kind !== "write") throw new Error("Move to Closed is not a write");
+    expect(close.run.inputs.map((i) => i.key)).toContain("intent");
+    const args = actionArgs(close.run.build({ intent: "All its steps are done" }));
+    expect(args.slice(0, 4)).toEqual(["status", "set", BUG.id, "Closed"]);
+    expect(args.some((a) => a.startsWith("--intent") || a === "All its steps are done")).toBe(true);
+  });
+
+  it("says why when catalyst would refuse the signer, and offers no move in an untrusted workspace", () => {
+    const refused = find(moves({ ...DEV, grants: ["cmd:create"] }), "Move to Closed");
+    expect(refused.state).toBe("denied");
+    expect(refused.reason).toContain("cmd:status");
+    expect(find(moves(undefined), "Move to Closed").state).toBe("unknown");
+    expect(moves(ADMIN, { trusted: false })).toEqual([]);
+  });
+});
+
+describe("REQ-000136 functional requirement 3: publish from the UI", () => {
+  it("previews what is not yet published, then pushes it with the person's message and their yes", () => {
+    const publish = find(actionsFor({ kind: "deployment" }, ctx, ADMIN), "Publish my changes…");
+    expect(publish.state).toBe("enabled");
+    if (publish.run.kind !== "write") throw new Error("Publish my changes… is not a write");
+    expect(publish.run.inputs.map((i) => i.key)).toContain("intent");
+    const action = publish.run.build({ intent: "The requirement completed" });
+    expect(previewArgs(action)).toEqual(["share", "status"]);
+    expect(actionArgs(action)).toEqual(["share", "push", "--message=The requirement completed", "--yes", "--json"]);
+  });
+
+  it("is refused to a signer without the share grant, and offered from Needs you only while changes wait", () => {
+    expect(find(actionsFor({ kind: "deployment" }, ctx, DEV), "Publish my changes…").reason).toContain("cmd:share");
+    const item = { kind: "unpublished", id: "criterion", title: "1 change", evidence: { count: 1 } };
+    expect(actionsFor({ kind: "attention", item }, ctx, ADMIN).map((a) => a.id)).toEqual(["share-push"]);
+  });
+});
+
+/** REQ-000137-UVqkd7cL functional requirement 2: a group of an entity's children is a folder, never an entity. */
+describe("REQ-000137 functional requirement 2: the menu of a group of children", () => {
+  const REQ = art("REQ-000001-Ab3xR9pQ", "REQ");
+
+  it("offers only New ‹Type›…, its parent field set to the entity the group is under", () => {
+    const shown = actionsFor({ kind: "child-group", parent: REQ, typePrefix: "STEP" }, ctx, ADMIN);
+    expect(shown.map((a) => a.label)).toEqual(["New Step…"]);
+    const step = find(shown, "New Step…");
+    expect(step.run.kind === "write" && step.run.build({ title: "Do it", intent: "Work starts" })).toEqual({
+      verb: "new",
+      type: "STEP",
+      title: "Do it",
+      fields: { Parent: REQ.id },
+      intent: "Work starts",
+      command: "/create-step",
+    });
+  });
+
+  it("offers nothing for a type catalyst does not create with new, nor in an untrusted workspace", () => {
+    expect(actionsFor({ kind: "child-group", parent: REQ, typePrefix: "RECON" }, ctx, ADMIN)).toEqual([]);
+    expect(
+      actionsFor({ kind: "child-group", parent: REQ, typePrefix: "STEP" }, { ...ctx, trusted: false }, ADMIN),
+    ).toEqual([]);
   });
 });

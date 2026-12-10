@@ -174,6 +174,23 @@ describe("the adapter", () => {
   });
 });
 
+/** REQ-000137-UVqkd7cL functional requirement 1: a type's parent field, read from the kernel's graph. */
+describe("REQ-000137 functional requirement 1: a type's parent field", () => {
+  it("reads parent_field when the kernel serves it (0.134.0)", () => {
+    const withParent: CatalystGraph = {
+      ...graph,
+      types: { ...graph.types, STEP: { ...graph.types.STEP, parent_field: "Parent" } },
+    };
+    expect(modelFromGraph(withParent, "/c").types?.get("STEP")?.parent_field).toBe("Parent");
+  });
+
+  it("leaves it unset when an older kernel serves none", () => {
+    const type = modelFromGraph(graph, "/c").types?.get("STEP");
+    expect(type).toBeDefined();
+    expect(type && "parent_field" in type).toBe(false);
+  });
+});
+
 // A catalyst checkout beside this repository with `serve --local`, as in kernel-parity.test.ts.
 const here = fileURLToPath(new URL(".", import.meta.url));
 const kernelScripts = join(

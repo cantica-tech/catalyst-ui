@@ -28,6 +28,23 @@ describe("tree identities (REQ-000017)", () => {
     assert.strictEqual(itemKey({ type: "separator" }, "———"), "separator:———");
   });
 
+  // REQ-000137-UVqkd7cL functional requirement 2: a group of an entity's children has its own stable identity
+  it("keys a group of children by its type, whatever its count, under its entity's own id", () => {
+    const group = (count: number) => ({
+      type: "child-group",
+      group: { parentId: "REQ-000001", typePrefix: "STEP", label: "Steps", count, entries: [] },
+    });
+    assert.strictEqual(itemKey(group(2), "Steps (2)"), "child-group:STEP");
+    assert.strictEqual(itemKey(group(3), "Steps (3)"), itemKey(group(2), "Steps (2)"));
+    const under = (entityId: string) => childId(entityId, itemKey(group(2), "Steps (2)"), new Map());
+    assert.strictEqual(under("/d/node:REQ-000001"), "/d/node:REQ-000001/child-group:STEP");
+    assert.notStrictEqual(under("/d/node:REQ-000001"), under("/d/node:REQ-000002"));
+    const taken = new Map<string, number>();
+    const fr = childId("/r", itemKey({ type: "child-group", group: { typePrefix: "FR" } }, "x"), taken);
+    const step = childId("/r", itemKey(group(1), "Steps (1)"), taken);
+    assert.notStrictEqual(fr, step);
+  });
+
   it("makes sibling ids unique", () => {
     const taken = new Map<string, number>();
     assert.strictEqual(childId("/root", "separator:-", taken), "/root/separator:-");
