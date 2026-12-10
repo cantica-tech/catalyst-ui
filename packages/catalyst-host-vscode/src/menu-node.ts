@@ -23,6 +23,11 @@ export function menuNodeOf(item: InspectorTreeItem): { corpusRoot: string; node:
         corpusRoot: item.corpusRoot,
         node: { kind: "phase-folder", typePrefix: item.typePrefix, phase: item.folder.phase },
       };
+    case "child-group":
+      return {
+        corpusRoot: item.corpusRoot,
+        node: { kind: "child-group", parent: item.parent, typePrefix: item.group.typePrefix },
+      };
     case "node":
       return { corpusRoot: item.corpusRoot, node: { kind: "entity", node: item.node } };
     case "rule-type-section":

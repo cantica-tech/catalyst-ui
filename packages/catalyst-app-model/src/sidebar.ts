@@ -77,10 +77,28 @@ export function typeRoles(
   return roles;
 }
 
-/** One entity in the sidebar, with the entities whose grounding it carries listed under it. */
+/** One entity in the sidebar, with the entities listed under it (`childrenByParent`). */
 export interface EntityEntry {
   node: ChainNode;
+  /** Every entity listed under it, in the order its groups list them. */
   children: EntityEntry[];
+  /**
+   * Its children by type (REQ-000137-UVqkd7cL), when its type can hold children of more than one type
+   * (`childTypesOf`): one group per type that holds any, in reading order. Empty when its children are listed
+   * directly under it.
+   */
+  groups: ChildGroup[];
+}
+
+/** The children of one type under one entity (REQ-000137-UVqkd7cL): a folder of the tree, never an entity. */
+export interface ChildGroup {
+  /** The entity it is listed under. */
+  parentId: string;
+  typePrefix: string;
+  /** The type's plural name, such as "Steps". */
+  label: string;
+  count: number;
+  entries: EntityEntry[];
 }
 
 /** The entities of one type in one phase. */
@@ -131,19 +149,48 @@ export interface InboxLike {
 }
 
 /**
- * The entities whose type inherits its grounding (`grounding: inherited`
- * through `grounding_field`, such as a step's `Parent`), each listed under
- * the first entity that field names, when the model has it. Returns, per
- * parent ID, its children sorted by ID; an entity whose parent is missing
- * stays in its own type's folder.
+ * The field a type's entities are listed under (REQ-000137-UVqkd7cL): an `inherited` type's `grounding_field` (such
+ * as a step's `Parent`), otherwise its `parent_field` (kernel 0.134.0), when catalyst declares one.
+ */
+export function parentFieldOf(type: ModuleType | undefined): string | undefined {
+  if (type?.grounding === "inherited" && type.grounding_field) return type.grounding_field;
+  return type?.parent_field ?? undefined;
+}
+
+/**
+ * The types whose entities can be listed under an entity of type `prefix` (REQ-000137-UVqkd7cL): those whose parent
+ * field (`parentFieldOf`) targets it (`target_type`, `|`-separated), in reading order (`orderTypes`). Names no type.
+ */
+export function childTypesOf(model: ChainModel, prefix: string): string[] {
+  const types = [...(model.types?.values() ?? [])];
+  const children = types
+    .filter((t) => {
+      const name = parentFieldOf(t);
+      const field = t.fields.find((f) => f.name === name);
+      return (field?.target_type ?? "").split("|").some((target) => target.trim() === prefix);
+    })
+    .map((t) => t.prefix);
+  const order = orderTypes(
+    types.map((t) => t.prefix),
+    (p) => model.types?.get(p),
+  );
+  return order.filter((p) => children.includes(p));
+}
+
+/**
+ * The entities listed under another (`vscode-INSPECTOR-000003-UVqkd7cL`): those whose type inherits its grounding
+ * (`grounding: inherited` through `grounding_field`, such as a step's `Parent`) and, from kernel 0.134.0, those whose
+ * type declares a `parent_field` (REQ-000137-UVqkd7cL), each under the first entity that field names that the model
+ * has. Returns, per parent ID, its children sorted by ID; an entity whose parent is missing stays in its own type's
+ * folder.
  */
 export function childrenByParent(model: ChainModel): Map<string, ChainNode[]> {
   const byParent = new Map<string, ChainNode[]>();
   for (const node of model.nodes.values()) {
     if (node.kind !== "artifact") continue;
-    const type = model.types?.get(node.typePrefix);
-    if (type?.grounding !== "inherited" || !type.grounding_field) continue;
-    const parentId = (node.links[type.grounding_field] ?? []).find((id) => {
+    const field = parentFieldOf(model.types?.get(node.typePrefix));
+    if (!field) continue;
+    const parentId = (node.links[field] ?? []).find((id) => {
       const parent = model.nodes.get(id);
       return parent?.kind === "artifact" && parent.id !== node.id;
     });
@@ -183,11 +230,50 @@ function singular(model: ChainModel, prefix: string | undefined): string {
   return (prefix && model.types?.get(prefix)?.name.toLowerCase()) ?? "child";
 }
 
-/** An entity and, recursively, what is listed under it; `seen` breaks a cycle of parents. */
-function entryOf(node: ChainNode, byParent: Map<string, ChainNode[]>, seen: Set<string>): EntityEntry {
+/** What an entity's entry needs to list what is under it: the children by parent, and each type's child types. */
+interface Nesting {
+  byParent: Map<string, ChainNode[]>;
+  childTypes: (prefix: string) => string[];
+}
+
+/** Builds the `Nesting` of a model, each type's child types computed once. */
+function nestingOf(model: ChainModel): Nesting {
+  const cache = new Map<string, string[]>();
+  return {
+    byParent: childrenByParent(model),
+    childTypes: (prefix) => {
+      let found = cache.get(prefix);
+      if (!found) cache.set(prefix, (found = childTypesOf(model, prefix)));
+      return found;
+    },
+  };
+}
+
+/**
+ * An entity and, recursively, what is listed under it; `seen` breaks a cycle of parents. When its type can hold
+ * children of more than one type, they are grouped by type (REQ-000137-UVqkd7cL), each group in reading order and only
+ * when it holds any; otherwise they are listed directly.
+ */
+function entryOf(model: ChainModel, node: ChainNode, nesting: Nesting, seen: Set<string>): EntityEntry {
   seen.add(node.id);
-  const children = (byParent.get(node.id) ?? []).filter((c) => !seen.has(c.id)).map((c) => entryOf(c, byParent, seen));
-  return { node, children };
+  const children = (nesting.byParent.get(node.id) ?? [])
+    .filter((c) => !seen.has(c.id))
+    .map((c) => entryOf(model, c, nesting, seen));
+  const prefixOf = (e: EntityEntry) => (e.node.kind === "artifact" ? e.node.typePrefix : "");
+  const declared = node.kind === "artifact" ? nesting.childTypes(node.typePrefix) : [];
+  const present = [...new Set(children.map(prefixOf))];
+  const candidates = [...new Set([...declared, ...present])];
+  if (candidates.length <= 1) return { node, children, groups: [] };
+  // the order the types are listed in everywhere, kept among these
+  const order = orderTypes([...(model.types?.keys() ?? []), ...candidates], (p) => model.types?.get(p));
+  const groups = order
+    .filter((p) => candidates.includes(p))
+    .map((prefix): ChildGroup => {
+      const entries = children.filter((e) => prefixOf(e) === prefix);
+      return { parentId: node.id, typePrefix: prefix, label: typeLabel(model, prefix), count: entries.length, entries };
+    })
+    .filter((g) => g.count > 0);
+  return { node, children: groups.flatMap((g) => g.entries), groups };
 }
 
 /**
@@ -198,7 +284,7 @@ function typeFolder(
   model: ChainModel,
   prefix: string,
   nodes: ChainNode[],
-  byParent: Map<string, ChainNode[]>,
+  nesting: Nesting,
   nested: Set<string>,
 ): TypeFolder {
   const type = model.types?.get(prefix);
@@ -206,7 +292,7 @@ function typeFolder(
   const phases = PHASES.map(({ phase, label, glyph }) => {
     const inPhase = own.filter((n) => phaseOf(n, type) === phase).sort((a, b) => a.id.localeCompare(b.id));
     if (phase === "done") inPhase.reverse();
-    return { phase, label, glyph, entries: inPhase.map((n) => entryOf(n, byParent, new Set())) };
+    return { phase, label, glyph, entries: inPhase.map((n) => entryOf(model, n, nesting, new Set())) };
   }).filter((f) => f.entries.length > 0);
   return { typePrefix: prefix, label: typeLabel(model, prefix), count: own.length, phases };
 }
@@ -221,8 +307,8 @@ function typeFolder(
 export function buildSidebar(model: ChainModel, inbox?: InboxLike, local?: { unpublished?: number }): Sidebar {
   const { artifacts, rules, domains } = buildTreeSections(model);
   const byPrefix = new Map(artifacts.sections.map((s) => [s.typePrefix, s.nodes]));
-  const byParent = childrenByParent(model);
-  const nested = new Set([...byParent.values()].flat().map((n) => n.id));
+  const nesting = nestingOf(model);
+  const nested = new Set([...nesting.byParent.values()].flat().map((n) => n.id));
   const typeOf = (p: string) => model.types?.get(p);
   const roles = typeRoles(byPrefix.keys(), typeOf);
 
@@ -231,7 +317,7 @@ export function buildSidebar(model: ChainModel, inbox?: InboxLike, local?: { unp
       [...byPrefix.keys()].filter((p) => roles.get(p) === role),
       typeOf,
     )
-      .map((p) => typeFolder(model, p, byPrefix.get(p) ?? [], byParent, nested))
+      .map((p) => typeFolder(model, p, byPrefix.get(p) ?? [], nesting, nested))
       .filter((f) => f.count > 0 || !(byPrefix.get(f.typePrefix) ?? []).some((n) => nested.has(n.id)));
 
   const rows = [...model.nodes.values()].filter((n): n is RowNode => n.kind === "row");

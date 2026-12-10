@@ -29,6 +29,16 @@ describe("Catalyst Actions… (vscode-INSPECTOR-000004-UVqkd7cL)", () => {
     assert.strictEqual(menuNodeOf({ type: "deployment", corpusRoot, folderName: "p" })?.corpusRoot, corpusRoot);
   });
 
+  // REQ-000137-UVqkd7cL functional requirement 2: a group of an entity's children is a folder, never the entity
+  it("maps a group of an entity's children to its own menu node, with the entity it is under", () => {
+    const req = { id: "REQ-000001-Ab3xR9pQ", kind: "artifact", typePrefix: "REQ" } as unknown as ChainNode;
+    const group = { parentId: req.id, typePrefix: "STEP", label: "Steps", count: 0, entries: [] };
+    assert.deepStrictEqual(menuNodeOf({ type: "child-group", corpusRoot, parent: req, group }), {
+      corpusRoot,
+      node: { kind: "child-group", parent: req, typePrefix: "STEP" },
+    });
+  });
+
   it("reads who signs and the deployment's commands from catalyst's JSON, and nothing from a failure", () => {
     assert.deepStrictEqual(
       signerOf({

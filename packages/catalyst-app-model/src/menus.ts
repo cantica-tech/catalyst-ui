@@ -10,7 +10,7 @@
 import type { ChainModel, ChainNode, MenuEntry, ModuleType, StudioAction, StudioRead } from "catalyst-core";
 
 import type { AttentionItem, Phase } from "./sidebar.js";
-import { typeRoles } from "./sidebar.js";
+import { parentFieldOf, typeRoles } from "./sidebar.js";
 import { markdownOf } from "./markdown.js";
 import { typeLabel } from "./tree.js";
 
@@ -21,6 +21,8 @@ export type MenuNode =
   | { kind: "attention"; item: AttentionItem }
   | { kind: "type-folder"; typePrefix: string }
   | { kind: "phase-folder"; typePrefix: string; phase: Phase }
+  /** The children of one type under an entity (REQ-000137-UVqkd7cL): a folder, never an entity. */
+  | { kind: "child-group"; parent: ChainNode; typePrefix: string }
   | { kind: "entity"; node: ChainNode }
   | { kind: "rule-doc"; prefix: string }
   | { kind: "domains" }
@@ -646,6 +648,17 @@ function derivedNewActions(ctx: MenuContext, node: ChainNode): MenuAction[] {
   return out;
 }
 
+/**
+ * What a group of an entity's children offers (REQ-000137-UVqkd7cL): only "New ‹Type›…", its parent field set to the
+ * entity, when catalyst creates that type with `new`; nothing else applies to a folder.
+ */
+function childGroupActions(ctx: MenuContext, parent: ChainNode, prefix: string): MenuAction[] {
+  const type = ctx.model.types?.get(prefix);
+  const field = parentFieldOf(type);
+  if (!type || !field || NOT_BY_NEW.has(type.prefix)) return [];
+  return [newAction(ctx, type, { [field]: parent.id }, `New ${type.name}…`, `new:${type.prefix}:for`)];
+}
+
 function entityActions(ctx: MenuContext, node: ChainNode): MenuAction[] {
   const id = node.kind === "domain" ? node.code : node.id;
   const out: MenuAction[] = [
@@ -843,6 +856,8 @@ function nodeActions(node: MenuNode, ctx: MenuContext): MenuAction[] {
         return [list];
       return [newAction(ctx, type, {}), list];
     }
+    case "child-group":
+      return childGroupActions(ctx, node.parent, node.typePrefix);
     case "entity":
       return entityActions(ctx, node.node);
     case "rule-doc":

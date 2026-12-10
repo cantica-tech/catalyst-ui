@@ -30,6 +30,11 @@ export interface ModuleType {
   grounding?: string | null;
   /** The field an `inherited` grounding comes through, such as `Parent`. */
   grounding_field?: string | null;
+  /**
+   * The reference field whose first target the type's entities are shown under, when it is not the grounding field
+   * (kernel 0.134.0, REQ-000137-UVqkd7cL). Absent from an older kernel's graph: then only `grounding_field` nests.
+   */
+  parent_field?: string | null;
 }
 
 export interface SourceLocation {
