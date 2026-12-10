@@ -5,6 +5,7 @@ import {
   panelKeysFor,
   parseDirectoryMessage,
   parseMarkdownMessage,
+  parsePanelActionMessage,
   parseWebviewMessage,
   webviewCsp,
 } from "../webview-protocol.js";
@@ -98,5 +99,25 @@ describe("webview protocol (B-02, B-10, B-11)", () => {
     }
     assert.strictEqual(parseMarkdownAddress("/REQ-1.txt", "eA"), undefined);
     assert.strictEqual(parseMarkdownAddress("/REQ-1.md", ""), undefined);
+  });
+
+  it("accepts only a well-formed panelAction message (REQ-000136)", () => {
+    for (const action of ["status", "close", "publish"] as const) {
+      assert.deepStrictEqual(parsePanelActionMessage({ type: "panelAction", action, id: "REQ-000136-UVqkd7cL" }), {
+        type: "panelAction",
+        action,
+        id: "REQ-000136-UVqkd7cL",
+      });
+    }
+    for (const bad of [
+      null,
+      { type: "panelAction", id: "REQ-1" },
+      { type: "panelAction", action: "delete", id: "REQ-1" },
+      { type: "panelAction", action: "status", id: "" },
+      { type: "panelAction", action: "status", id: "REQ-1; rm -rf" },
+      { type: "viewMarkdown", action: "status", id: "REQ-1" },
+    ]) {
+      assert.strictEqual(parsePanelActionMessage(bad), null, JSON.stringify(bad));
+    }
   });
 });

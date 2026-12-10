@@ -5,7 +5,7 @@ import { Backlog } from "./Backlog.js";
 import { KernelVersionHeader } from "./KernelVersionHeader.js";
 import { DirectoryGroupDetail, DirectoryRoleDetail, DirectoryUserDetail, directoryTarget } from "./DirectoryDetail.js";
 import { Journal } from "./Journal.js";
-import { markdownTarget, NodeDetail } from "./NodeDetail.js";
+import { markdownTarget, NodeDetail, panelActionTarget } from "./NodeDetail.js";
 import { referenceTarget } from "./references.js";
 
 declare global {
@@ -25,6 +25,12 @@ const host = typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : undef
  * stay host-agnostic and only render links.
  */
 function onClick(event: MouseEvent): void {
+  const panelAction = panelActionTarget(event.target);
+  if (panelAction) {
+    event.preventDefault();
+    host?.postMessage({ type: "panelAction", ...panelAction }); // REQ-000136-UVqkd7cL
+    return;
+  }
   const markdown = markdownTarget(event.target);
   if (markdown) {
     event.preventDefault();
@@ -59,6 +65,9 @@ if (container) {
               downstream={payload.downstream}
               references={payload.references}
               markdownButton={payload.viewMarkdown}
+              statusButton={payload.moveStatus}
+              readyToClose={payload.readyToClose}
+              unpublished={payload.unpublished}
             />
           );
         case "directory-user":

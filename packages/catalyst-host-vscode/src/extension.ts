@@ -1,3 +1,4 @@
+import type { ChainModel, ChainNode } from "catalyst-core";
 import type {
   AgentBinding,
   DirectoryKind,
@@ -65,6 +66,8 @@ import {
   SET_UP_FOLDER_COMMAND,
   SHOW_DETAIL_COMMAND,
   VIEW_MARKDOWN_COMMAND,
+  MOVE_STATUS_COMMAND,
+  PUBLISH_COMMAND,
   SWITCH_UI_MODULE_COMMAND,
   TRACK_SETTING,
   VIEW_ID,
@@ -76,7 +79,7 @@ import {
 } from "./constants.js";
 import type { DeploymentTarget, RegisteredDeployment } from "./vscode/deployments.js";
 import { journalByCorpus, setupDeployment } from "./vscode/deployments.js";
-import { buildNodeDetail, buildReferenceTable, markdownOf, referencesForNode } from "catalyst-app-model";
+import { buildNodeDetail, buildReferenceTable, markdownOf, readyToClose, referencesForNode } from "catalyst-app-model";
 import { groupDocument, roleDocument, userDocument } from "./directory.js";
 import { ChainInspectorProvider, type InspectorTreeItem } from "./vscode/inspector.js";
 import { buildSearchItems, NO_DEPLOYMENT, NOT_LOGGED_IN, SEARCH_OPTIONS, searchSelection } from "./instance-search.js";
@@ -104,7 +107,13 @@ import {
 import { PANEL_GROUPING_SETTING, readGrouping, targetColumn, type OpenDetailPanel } from "./panel-groups.js";
 import { devcontainerMount, environmentLabel, unreachableAdvice } from "./remote.js";
 import { renderWebviewHtml } from "./vscode/webview-html.js";
-import { panelKeysFor, parseDirectoryMessage, parseMarkdownMessage, parseWebviewMessage } from "./webview-protocol.js";
+import {
+  panelKeysFor,
+  parseDirectoryMessage,
+  parseMarkdownMessage,
+  parsePanelActionMessage,
+  parseWebviewMessage,
+} from "./webview-protocol.js";
 import { MARKDOWN_SCHEME } from "./markdown-view.js";
 import { MarkdownProvider } from "./vscode/markdown-provider.js";
 
@@ -1207,6 +1216,18 @@ export function activate(context: vscode.ExtensionContext): void {
       // A click on an entity reference opens that entity, in this
       // project (REQ-000014-UVqkd7cL); anything else is ignored.
       created.webview.onDidReceiveMessage((message: unknown) => {
+        const panelAction = parsePanelActionMessage(message);
+        if (panelAction) {
+          if (panelAction.action === "publish") void vscode.commands.executeCommand(PUBLISH_COMMAND, project);
+          else
+            void vscode.commands.executeCommand(
+              MOVE_STATUS_COMMAND,
+              project,
+              panelAction.id,
+              panelAction.action === "close",
+            );
+          return;
+        }
         const markdown = parseMarkdownMessage(message);
         if (markdown) {
           void vscode.commands.executeCommand(VIEW_MARKDOWN_COMMAND, project, markdown.id);
@@ -1265,14 +1286,43 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!model) return null;
         const payload = buildNodeDetail(model, nodeId);
         if (!payload) return null;
+        const ready = readyToClose(model).get(nodeId);
+        const unpublished = provider.getUnpublished(corpusRoot);
         return {
           type: "node",
           kernelVersionInfo: getKernelVersionInfo(corpusRoot),
           references: referencesForNode(model, payload),
           viewMarkdown: markdownOf(payload.node) !== undefined,
+          // Move to…, the ready-to-close offer and Publish my changes… (REQ-000136-UVqkd7cL)
+          moveStatus: hasStates(model, payload.node),
+          ...(ready ? { readyToClose: ready } : {}),
+          ...(unpublished > 0 ? { unpublished } : {}),
           ...payload,
         };
       });
+    }),
+    // An item's status moved from its panel or Needs you; `closing`: its closing states only (REQ-000136-UVqkd7cL).
+    vscode.commands.registerCommand(
+      MOVE_STATUS_COMMAND,
+      async (corpusRoot: string, nodeId: string, closing = false) => {
+        const node = provider.getModel(corpusRoot)?.nodes.get(nodeId);
+        if (!node) return;
+        const type =
+          node.kind === "artifact" || node.kind === "row"
+            ? provider.getModel(corpusRoot)?.types?.get(node.typePrefix)
+            : undefined;
+        const closed = new Set(type?.closed_states ?? []);
+        await nodeActions.pick(
+          corpusRoot,
+          { kind: "entity", node },
+          (a) => a.id.startsWith("status:") && (!closing || closed.has(a.id.slice("status:".length))),
+          closing ? `Close ${nodeId}` : `Move ${nodeId} to…`,
+        );
+      },
+    ),
+    // The criterion's changes published, from Needs you or a panel (REQ-000136-UVqkd7cL); the dialog is the yes (L3).
+    vscode.commands.registerCommand(PUBLISH_COMMAND, async (corpusRoot: string) => {
+      await nodeActions.pick(corpusRoot, { kind: "deployment" }, (a) => a.id === "share-push", "Publish my changes");
     }),
     // The item's markdown, read-only, beside its panel (REQ-000135-UVqkd7cL).
     vscode.commands.registerCommand(VIEW_MARKDOWN_COMMAND, async (corpusRoot: string, nodeId: string) => {
@@ -1396,4 +1446,10 @@ async function withFound<T>(
 
 export function deactivate(): void {
   // nothing to release: every disposable is registered in context.subscriptions
+}
+
+/** Whether an item has states to move between: an artifact or a row of a type with more than one (REQ-000136-UVqkd7cL). */
+function hasStates(model: ChainModel, node: ChainNode): boolean {
+  if (node.kind !== "artifact" && node.kind !== "row") return false;
+  return (model.types?.get(node.typePrefix)?.states.length ?? 0) > 1;
 }

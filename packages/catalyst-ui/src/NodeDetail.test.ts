@@ -2,7 +2,7 @@ import type { ArtifactNode, ChainNode, RowNode, RuleNode } from "catalyst-core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { MARKDOWN_ATTRIBUTE, markdownTarget, NodeDetail } from "./NodeDetail.js";
+import { ACTION_ATTRIBUTE, MARKDOWN_ATTRIBUTE, markdownTarget, NodeDetail, panelActionTarget } from "./NodeDetail.js";
 
 function rule(overrides: Partial<RuleNode> & { id: string }): ChainNode {
   return {
@@ -304,5 +304,31 @@ describe("NodeDetail entity references (REQ-000014)", () => {
     expect(markdownTarget(button)).toBe("BUG-000050-UVqkd7cL");
     expect(markdownTarget(page.querySelector("h1 code"))).toBeUndefined();
     expect(markdownTarget(null)).toBeUndefined();
+  });
+
+  it("shows Move to…, the offer to close and Publish only when its host asks, each button naming its action (REQ-000136)", () => {
+    const node = bug({ id: "REQ-000136-UVqkd7cL", status: "Active" });
+    const plain = renderToStaticMarkup(NodeDetail({ node, upstream: [], downstream: [] }));
+    expect(plain).not.toContain(ACTION_ATTRIBUTE);
+    const html = renderToStaticMarkup(
+      NodeDetail({
+        node,
+        upstream: [],
+        downstream: [],
+        statusButton: true,
+        readyToClose: "all its 3 steps are closed",
+        unpublished: 2,
+      }),
+    );
+    expect(html).toContain("Ready to close: all its 3 steps are closed.");
+    expect(html).toContain("2 changes not published.");
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const targets = Array.from(page.querySelectorAll(`[${ACTION_ATTRIBUTE}]`), (b) => panelActionTarget(b));
+    expect(targets).toEqual([
+      { action: "status", id: "REQ-000136-UVqkd7cL" },
+      { action: "close", id: "REQ-000136-UVqkd7cL" },
+      { action: "publish", id: "REQ-000136-UVqkd7cL" },
+    ]);
+    expect(panelActionTarget(page.querySelector("h1 code"))).toBeUndefined();
   });
 });

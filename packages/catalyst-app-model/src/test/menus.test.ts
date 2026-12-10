@@ -309,6 +309,27 @@ describe("actionsFor (vscode-INSPECTOR-000004)", () => {
   });
 });
 
+describe("Needs you's own items (REQ-000136)", () => {
+  it("offers a ready entity its closing states, and the unpublished changes Publish my changes…", () => {
+    const req = art("REQ-000001-Ab3xR9pQ", "REQ");
+    const withReq = { ...ctx, model: { ...model, nodes: new Map([...model.nodes, [req.id, req]]) } };
+    const ready = actionsFor(
+      { kind: "attention", item: { kind: "ready-to-close", id: req.id, title: "Ready", entityId: req.id } },
+      withReq,
+      ADMIN,
+    );
+    expect(ready.map((a) => a.label)).toEqual([`Open ${req.id}`, "Move to Closed"]);
+    expect(find(ready, "Move to Closed").group).toBe("4_decide");
+    const publish = actionsFor(
+      { kind: "attention", item: { kind: "unpublished", id: "criterion", title: "3 changes", evidence: { count: 3 } } },
+      ctx,
+      ADMIN,
+    );
+    expect(publish.map((a) => a.id)).toEqual(["share-push"]);
+    expect(find(actionsFor({ kind: "deployment" }, ctx, ADMIN), "Publish my changes…").group).toBe("5_share");
+  });
+});
+
 describe("menuEntries (REQ-000125)", () => {
   it("puts every action at the first level, the moves and the creations in submenus", () => {
     const entries = menuEntries(actionsFor({ kind: "entity", node: BUG }, ctx, ADMIN));

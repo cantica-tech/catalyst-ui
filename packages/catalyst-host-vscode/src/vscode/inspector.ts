@@ -13,6 +13,7 @@ import {
   OPEN_STUDIO_COMMAND,
   SHOW_DETAIL_COMMAND,
   SET_UP_FOLDER_COMMAND,
+  PUBLISH_COMMAND,
 } from "../constants.js";
 import { type RowGroup, type RowSection } from "catalyst-app-model";
 import { breadthFirst, childId, itemKey } from "catalyst-app-model";
@@ -42,10 +43,12 @@ export interface DeploymentView {
   kernel?: string | null;
   /** What waits for a person, as catalyst's inbox last reported it. */
   inbox?: InboxLike;
+  /** The criterion's changes not yet published, as its share status last reported them (REQ-000136-UVqkd7cL). */
+  unpublished?: number;
 }
 
 /** What else a deployment's update brings beside its model, for the sidebar (`REQ-000123-UVqkd7cL`). */
-export type DeploymentExtras = Pick<DeploymentView, "report" | "kernel" | "inbox">;
+export type DeploymentExtras = Pick<DeploymentView, "report" | "kernel" | "inbox" | "unpublished">;
 
 /** The sidebar's top-level groups, in order (`REQ-000123-UVqkd7cL`). */
 export type GroupKey = "needs-you" | "work" | "governance" | "record";
@@ -81,6 +84,8 @@ const ATTENTION_ICONS: Record<string, string> = {
   approval: "pass",
   proposal: "diff",
   overdue: "watch",
+  "ready-to-close": "check-all",
+  unpublished: "cloud-upload",
 };
 
 /** Labels of the kernel's own entity types; a module type's label is its own name. */
@@ -224,7 +229,7 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
     if (cached) return cached;
     const view = this.deployments.get(corpusRoot);
     if (!view) return undefined;
-    const sidebar = buildSidebar(view.model, view.inbox);
+    const sidebar = buildSidebar(view.model, view.inbox, { unpublished: view.unpublished ?? 0 });
     this.sidebars.set(corpusRoot, sidebar);
     return sidebar;
   }
@@ -262,6 +267,11 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
 
   getModel(corpusRoot: string): ChainModel | undefined {
     return this.deployments.get(corpusRoot)?.model;
+  }
+
+  /** The criterion's changes not yet published, as last reported (REQ-000136-UVqkd7cL); 0 when none is known. */
+  getUnpublished(corpusRoot: string): number {
+    return this.deployments.get(corpusRoot)?.unpublished ?? 0;
   }
 
   /** The resolved deployment's workspace-folder path — where its `*.catalyst` pointer lives, one level up from `corpusRoot`. */
@@ -310,7 +320,9 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
       // a reference: it opens the entity, whose one node stays in its own place (REQ-000123-UVqkd7cL)
       item.command = element.item.entityId
         ? { command: SHOW_DETAIL_COMMAND, title: "Show detail", arguments: [element.corpusRoot, element.item.entityId] }
-        : { command: OPEN_STUDIO_COMMAND, title: "Open Studio" };
+        : element.item.kind === "unpublished"
+          ? { command: PUBLISH_COMMAND, title: "Publish my changes", arguments: [element.corpusRoot] }
+          : { command: OPEN_STUDIO_COMMAND, title: "Open Studio" };
       return item;
     }
     if (element.type === "type-folder") {

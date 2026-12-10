@@ -6,6 +6,11 @@ export const SHOW_DETAIL_COMMAND = "catalyst.showNodeDetail";
 /** View Markdown: an item's markdown in a read-only tab beside its panel (REQ-000135-UVqkd7cL). */
 export const VIEW_MARKDOWN_COMMAND = "catalyst.viewMarkdown";
 
+/** Move to…: an item's status moved from its detail panel or Needs you (REQ-000136-UVqkd7cL). */
+export const MOVE_STATUS_COMMAND = "catalyst.moveStatus";
+/** Publish my changes…: the criterion's changes published, from Needs you or a detail panel (REQ-000136-UVqkd7cL). */
+export const PUBLISH_COMMAND = "catalyst.publish";
+
 /** Catalyst: Search Items — a QuickPick over the Instances view's items (REQ-000076-UVqkd7cL). */
 export const SEARCH_INSTANCES_COMMAND = "catalyst.searchInstances";
 
