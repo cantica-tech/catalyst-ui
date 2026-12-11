@@ -1,6 +1,15 @@
 import * as assert from "assert";
 
-import { DEFAULT_ISSUER, providerIssuer, startArgs, startProvider, type RunCatalyst } from "../provider-service.js";
+import {
+  DEFAULT_ISSUER,
+  providerIssuer,
+  serviceState,
+  startArgs,
+  startProvider,
+  stopArgs,
+  stopProvider,
+  type RunCatalyst,
+} from "../provider-service.js";
 
 /** A catalyst that answers one result, keeping the arguments it was run with. */
 function catalyst(ok: boolean, output = "", error = ""): RunCatalyst & { calls: string[][] } {
@@ -34,7 +43,7 @@ describe("Start catalyst-users (vscode-IAM-000004-UVqkd7cL)", () => {
     const run = catalyst(true, "catalyst-users ready: `docker compose up -d` in /src/catalyst-users\n");
     const outcome = await startProvider(run, "/src/catalyst-users");
     assert.deepStrictEqual(outcome, {
-      kind: "started",
+      kind: "done",
       message: "catalyst-users ready: `docker compose up -d` in /src/catalyst-users",
     });
     assert.deepStrictEqual(run.calls, [["identity", "start", "--dir", "/src/catalyst-users"]]);
@@ -65,5 +74,64 @@ describe("Start catalyst-users (vscode-IAM-000004-UVqkd7cL)", () => {
   it("passes any other failure on as catalyst said it", async () => {
     const outcome = await startProvider(catalyst(false, "", "catalyst: `docker compose up -d` failed (1): no daemon"));
     assert.deepStrictEqual(outcome, { kind: "failed", message: "`docker compose up -d` failed (1): no daemon" });
+  });
+});
+
+describe("the power switch's state (vscode-IAM-000004-UVqkd7cL, REQ-000138-UVqkd7cL)", () => {
+  it("is starting or stopping while the extension runs one, whatever the realm says", () => {
+    for (const answers of [true, false, undefined])
+      for (const failed of [true, false]) {
+        assert.strictEqual(serviceState(answers, "starting", failed), "starting");
+        assert.strictEqual(serviceState(answers, "stopping", failed), "stopping");
+      }
+  });
+
+  it("is running while the realm answers, even after a failed run", () => {
+    assert.strictEqual(serviceState(true, undefined, false), "running");
+    assert.strictEqual(serviceState(true, undefined, true), "running");
+  });
+
+  it("is failed when the realm does not answer after a failed start or stop, else off", () => {
+    assert.strictEqual(serviceState(false, undefined, true), "failed");
+    assert.strictEqual(serviceState(false, undefined, false), "off");
+    assert.strictEqual(serviceState(undefined, undefined, false), "off"); // before the first probe
+  });
+});
+
+describe("Stop catalyst-users (vscode-IAM-000004-UVqkd7cL, REQ-000138-UVqkd7cL)", () => {
+  it("runs catalyst identity stop, with --dir only when a folder was chosen", async () => {
+    assert.deepStrictEqual(stopArgs(), ["identity", "stop"]);
+    assert.deepStrictEqual(stopArgs("/src/catalyst-users"), ["identity", "stop", "--dir", "/src/catalyst-users"]);
+    const run = catalyst(true, "catalyst-users stopped: `docker compose stop` in /src/catalyst-users; logged in x\n");
+    assert.deepStrictEqual(await stopProvider(run), {
+      kind: "done",
+      message: "catalyst-users stopped: `docker compose stop` in /src/catalyst-users; logged in x",
+    });
+    assert.deepStrictEqual(run.calls, [["identity", "stop"]]);
+  });
+
+  it("says stopped when catalyst printed nothing", async () => {
+    assert.deepStrictEqual(await stopProvider(catalyst(true)), { kind: "done", message: "catalyst-users stopped" });
+  });
+
+  it("asks for the folder when catalyst has no run logged, and not again once one was refused", async () => {
+    const error =
+      "catalyst: no catalyst-users start is logged in /h/runs.log: pass --dir <your catalyst-users checkout>";
+    assert.strictEqual((await stopProvider(catalyst(false, "", error))).kind, "needsFolder");
+    assert.strictEqual((await stopProvider(catalyst(false, "", error), "/tmp")).kind, "failed");
+  });
+
+  it("says an older catalyst needs 0.135.0", async () => {
+    const error = "catalyst identity: error: argument identity_command: invalid choice: 'stop' (choose from ...)";
+    const outcome = await stopProvider(catalyst(false, "", error));
+    assert.strictEqual(outcome.kind, "tooOld");
+    assert.match(outcome.message, /needs catalyst 0\.135\.0/);
+  });
+
+  it("shows any other failure as catalyst said it", async () => {
+    const outcome = await stopProvider(
+      catalyst(false, "", "catalyst: `docker compose stop` in /x failed (1): no daemon"),
+    );
+    assert.deepStrictEqual(outcome, { kind: "failed", message: "`docker compose stop` in /x failed (1): no daemon" });
   });
 });

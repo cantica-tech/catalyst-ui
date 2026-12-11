@@ -165,8 +165,33 @@
         "command": "catalyst.iam.startProvider",
         "title": "Catalyst: Start catalyst-users",
         "icon": {
-          "light": "resources/icons/users-management-service-light.svg",
-          "dark": "resources/icons/users-management-service-dark.svg"
+          "light": "resources/icons/power-off-light.svg",
+          "dark": "resources/icons/power-off-dark.svg"
+        }
+      },
+      {
+        "command": "catalyst.iam.startProvider.failed",
+        "title": "Catalyst: Start catalyst-users (the last start or stop failed)",
+        "icon": {
+          "light": "resources/icons/power-failed-light.svg",
+          "dark": "resources/icons/power-failed-dark.svg"
+        }
+      },
+      {
+        "command": "catalyst.iam.stopProvider",
+        "title": "Catalyst: Stop catalyst-users…",
+        "icon": {
+          "light": "resources/icons/power-running-light.svg",
+          "dark": "resources/icons/power-running-dark.svg"
+        }
+      },
+      {
+        "command": "catalyst.iam.providerBusy",
+        "title": "Catalyst: catalyst-users is starting or stopping…",
+        "enablement": "false",
+        "icon": {
+          "light": "resources/icons/power-starting-light.svg",
+          "dark": "resources/icons/power-starting-dark.svg"
         }
       },
       {
@@ -233,11 +258,6 @@
           "group": "navigation@5"
         },
         {
-          "command": "catalyst.iam.startProvider",
-          "when": "view == catalystUsers && catalyst.users.providerDown",
-          "group": "navigation@0"
-        },
-        {
           "command": "catalyst.iam.login",
           "when": "view == catalystUsers && !catalyst.users.loggedIn",
           "group": "navigation@1"
@@ -251,9 +271,41 @@
           "command": "catalyst.users.refresh",
           "when": "view == catalystUsers",
           "group": "navigation@2"
+        },
+        {
+          "command": "catalyst.iam.startProvider",
+          "when": "view == catalystUsers && catalyst.users.service == off",
+          "group": "navigation@3"
+        },
+        {
+          "command": "catalyst.iam.startProvider.failed",
+          "when": "view == catalystUsers && catalyst.users.service == failed",
+          "group": "navigation@3"
+        },
+        {
+          "command": "catalyst.iam.stopProvider",
+          "when": "view == catalystUsers && catalyst.users.service == running",
+          "group": "navigation@3"
+        },
+        {
+          "command": "catalyst.iam.providerBusy",
+          "when": "view == catalystUsers && catalyst.users.service =~ /^(starting|stopping)$/",
+          "group": "navigation@3"
         }
       ],
       "commandPalette": [
+        {
+          "command": "catalyst.iam.startProvider.failed",
+          "when": "false"
+        },
+        {
+          "command": "catalyst.iam.providerBusy",
+          "when": "false"
+        },
+        {
+          "command": "catalyst.iam.stopProvider",
+          "when": "catalyst.users.service == running"
+        },
         {
           "command": "catalyst.users.open",
           "when": "false"

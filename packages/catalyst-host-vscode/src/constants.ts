@@ -60,10 +60,20 @@ export const IAM_LOGIN_COMMAND = "catalyst.iam.login";
 export const IAM_LOGOUT_COMMAND = "catalyst.iam.logout";
 /** The context key that is true while someone is logged in to catalyst-users: the Users panel shows log-out, else log-in. */
 export const USERS_LOGGED_IN_CONTEXT = "catalyst.users.loggedIn";
-/** Start catalyst-users through catalyst while it does not answer (vscode-IAM-000004-UVqkd7cL, REQ-000126-UVqkd7cL). */
+/**
+ * The Users panel's power switch (vscode-IAM-000004-UVqkd7cL, REQ-000126-UVqkd7cL, REQ-000138-UVqkd7cL): one command
+ * per look, the context key `USERS_SERVICE_CONTEXT` choosing which is shown, right of the refresh.
+ * Start catalyst-users through catalyst while it is off: the black switch, also in the Command Palette.
+ */
 export const IAM_START_PROVIDER_COMMAND = "catalyst.iam.startProvider";
-/** The context key that is true while the identity provider's realm does not answer: the panel shows the start button. */
-export const USERS_PROVIDER_DOWN_CONTEXT = "catalyst.users.providerDown";
+/** The same start, after the last start or stop failed: the red switch. */
+export const IAM_START_PROVIDER_FAILED_COMMAND = "catalyst.iam.startProvider.failed";
+/** Stop catalyst-users through catalyst, once the person confirms, while it runs: the green switch. */
+export const IAM_STOP_PROVIDER_COMMAND = "catalyst.iam.stopProvider";
+/** The dark grey, blinking switch while a start or stop runs: never enabled, it does nothing. */
+export const IAM_PROVIDER_BUSY_COMMAND = "catalyst.iam.providerBusy";
+/** The context key holding catalyst-users' state: off, starting, stopping, running or failed (`ServiceState`). */
+export const USERS_SERVICE_CONTEXT = "catalyst.users.service";
 /** The Users panel: the identity provider's users, roles and groups (vscode-IAM-000003-UVqkd7cL). */
 export const USERS_VIEW_ID = "catalystUsers";
 /** `catalyst.users.refresh`: read the Users panel again through catalyst-users. */
