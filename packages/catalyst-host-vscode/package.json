@@ -248,6 +248,10 @@
         "command": "catalyst.node.actions",
         "title": "Catalyst Actions…",
         "category": "Catalyst"
+      },
+      {
+        "command": "catalyst.selectAgent",
+        "title": "Catalyst: Select Agent"
       }
     ],
     "menus": {
@@ -444,6 +448,12 @@
             "type": "boolean",
             "default": true,
             "description": "Select in the chain inspector the entity a detail panel shows — when it is opened from a link, or brought to the front. Only while the chain inspector is visible; it never opens the sidebar."
+          },
+          "catalyst.agent": {
+            "type": "string",
+            "default": "",
+            "scope": "application",
+            "markdownDescription": "The agent every catalyst call runs with, headless, from its command line (`catalyst agent run --agent`): never VS Code's Chat view. An agent id `catalyst agent status` reports runnable here (`claude-code`, `copilot`, `gemini`, …), `none` for no agent, or empty to follow the first project's `catalyst.toml`. [Select Agent](command:catalyst.selectAgent) lists the agents detected on this machine and in VS Code."
           }
         },
         "order": 0

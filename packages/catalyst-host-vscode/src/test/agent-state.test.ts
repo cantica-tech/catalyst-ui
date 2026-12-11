@@ -1,21 +1,22 @@
 import * as assert from "assert";
 
-import { installedPresetAgents, readAgentPick } from "../agent-state.js";
+import { agentSettingValue, noAgentMessage, readAgentSetting } from "../agent-state.js";
 
-describe("the extension's active agent (vscode-AGENT-000002-UVqkd7cL, REQ-000139-UVqkd7cL)", () => {
-  it("offers the preset agents whose chat extension is installed, the claude alias dropped", () => {
-    assert.deepStrictEqual(installedPresetAgents(["anthropic.claude-code", "GitHub.copilot-chat", "other.ext"]), [
-      "copilot",
-      "claude-code",
-    ]);
-    assert.deepStrictEqual(installedPresetAgents(["other.ext"]), []);
+describe("the catalyst.agent setting (REQ-000141-UVqkd7cL, TEST-000109-UVqkd7cL)", () => {
+  it("reads empty as follow the projects, none as No agent, else a name", () => {
+    assert.strictEqual(readAgentSetting(""), undefined);
+    assert.strictEqual(readAgentSetting(undefined), undefined);
+    assert.strictEqual(readAgentSetting("none"), null);
+    assert.strictEqual(readAgentSetting(" copilot "), "copilot");
+    assert.strictEqual(agentSettingValue(null), "none");
+    assert.strictEqual(agentSettingValue("claude-code"), "claude-code");
   });
 
-  it("reads the stored pick: a name, No agent, or nothing picked", () => {
-    assert.strictEqual(readAgentPick({ pick: "codex" }), "codex");
-    assert.strictEqual(readAgentPick({ pick: null }), null);
-    assert.strictEqual(readAgentPick(undefined), undefined);
-    assert.strictEqual(readAgentPick({ pick: 3 }), undefined);
-    assert.strictEqual(readAgentPick("codex"), undefined);
+  it("says why an agent cannot run, naming where to pick another", () => {
+    const message = noAgentMessage({ kind: "none", source: "not-runnable", name: "codex" }, [
+      { id: "codex", binary: null, runnable: false, installed: true, foundIn: ["system"] },
+    ]);
+    assert.match(message, /"codex" cannot run catalyst's calls here \(no command line catalyst can run\)/);
+    assert.match(message, /Catalyst: Select Agent/);
   });
 });

@@ -31,5 +31,7 @@ export {
   pickFromKey,
 } from "./AgentTitle.js";
 export type { AgentTitleProps } from "./AgentTitle.js";
+export { AgentSettings, AGENT_SETTINGS_CLASS, AGENT_SETTINGS_STYLES } from "./AgentSettings.js";
+export type { AgentSettingsProps } from "./AgentSettings.js";
 export { UpgradeModal, UPGRADE_MODAL_CLASS, UPGRADE_MODAL_STYLES, upgradeChoices } from "./UpgradeModal.js";
 export type { UpgradeModalProps } from "./UpgradeModal.js";

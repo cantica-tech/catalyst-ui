@@ -159,6 +159,16 @@ export {
   type ReleaseTags,
 } from "./kernel-releases.js";
 export {
+  catalystAgentId,
+  detectAgents,
+  foundInLabel,
+  parseAgentStatus,
+  renderRunEvent,
+  runnableAgentIds,
+  whyNotRunnable,
+  type AgentCandidate,
+} from "./agent-detect.js";
+export {
   activeAgentName,
   agentChoices,
   parseAgentPick,

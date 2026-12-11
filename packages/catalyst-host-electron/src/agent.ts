@@ -1,30 +1,28 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import type { AgentPick, AgentStatusJson } from "catalyst-core";
+import { parseAgentStatus, runnableAgentIds, type AgentCandidate, type AgentPick } from "catalyst-core";
 
 /**
  * The desktop app's active agent, its pure pieces (REQ-000139-UVqkd7cL, electron-AGENTWINDOW-000002-UVqkd7cL): what
  * can be picked, and the pick kept in the app's data folder beside the tracked projects.
  */
 
-/** The title the renderer draws: the active agent, or none, and what can be picked. */
+/** The title the renderer draws: the active agent, or none, what can be picked, and every agent detected. */
 export interface AgentTitleState {
   active: string | null;
+  /** The agents `catalyst agent run` can drive here: the only ones a pick may name (REQ-000141-UVqkd7cL). */
   choices: string[];
+  /** Every agent `catalyst agent status --json` reports, runnable or not, for the Settings panel. */
+  detected: AgentCandidate[];
 }
 
-/** The agents `catalyst agent status --json` reports installed, by name; nothing when its output is not that. */
-export function installedAgents(statusJson: string): string[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(statusJson);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-  return (parsed as Partial<AgentStatusJson[number]>[]).flatMap((a) =>
-    a.installed === true && typeof a.agent === "string" && a.agent.length > 0 ? [a.agent] : [],
-  );
+/**
+ * The agents `catalyst agent status --json` reports (REQ-000141-UVqkd7cL), and the ids of those `catalyst agent run`
+ * can drive here; nothing when its output is not that.
+ */
+export function detectedAgents(statusJson: string): { detected: AgentCandidate[]; runnable: string[] } {
+  const detected = parseAgentStatus(statusJson);
+  return { detected, runnable: runnableAgentIds(detected) };
 }
 
 /** The kept pick: undefined (none kept: follow the projects), null (No agent) or a name. */
