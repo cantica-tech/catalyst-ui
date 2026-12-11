@@ -22,6 +22,15 @@ export function readAgentSetting(value: unknown): AgentPick {
   return trimmed === NO_AGENT_SETTING ? null : trimmed;
 }
 
+/**
+ * An agent's line under its name in **Catalyst: Select Agent**: its command line after VS Code's terminal icon, then
+ * where it was found. A quick pick's description renders codicons but not Markdown, so no backticks
+ * (BUG-000052-UVqkd7cL).
+ */
+export function agentItemDescription(binary: string | null, where: string): string {
+  return [binary ? `$(terminal) ${binary}` : null, where].filter(Boolean).join(" · ");
+}
+
 /** The setting's value for a pick: `none` for No agent. */
 export function agentSettingValue(pick: string | null): string {
   return pick ?? NO_AGENT_SETTING;
