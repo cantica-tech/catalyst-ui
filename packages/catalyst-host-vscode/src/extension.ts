@@ -51,9 +51,8 @@ import {
   SEARCH_INSTANCES_COMMAND,
   IAM_LOGIN_COMMAND,
   IAM_LOGOUT_COMMAND,
-  IAM_PROVIDER_BUSY_COMMAND,
+  IAM_POWER_COMMANDS,
   IAM_START_PROVIDER_COMMAND,
-  IAM_START_PROVIDER_FAILED_COMMAND,
   IAM_STOP_PROVIDER_COMMAND,
   CONFIGURE_CRITERION_COMMAND,
   DIAGNOSTIC_COLLECTION_NAME,
@@ -298,25 +297,30 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
   const startService = () => runService("start", startProvider);
+  /** Ask whether to stop catalyst-users (a modal dialog), and stop it on yes. */
+  const stopService = async (): Promise<void> => {
+    const stop = "Stop";
+    const answer = await vscode.window.showWarningMessage(
+      "Stop catalyst-users?",
+      {
+        modal: true,
+        detail:
+          "Nobody can log in or read the Users panel until it is started again. " +
+          "catalyst runs `catalyst identity stop` (docker compose stop) and logs it.",
+      },
+      stop,
+    );
+    if (answer === stop) await runService("stop", stopProvider);
+  };
   context.subscriptions.push(
     vscode.commands.registerCommand(IAM_START_PROVIDER_COMMAND, startService),
-    vscode.commands.registerCommand(IAM_START_PROVIDER_FAILED_COMMAND, startService),
-    vscode.commands.registerCommand(IAM_STOP_PROVIDER_COMMAND, async () => {
-      const stop = "Stop";
-      const answer = await vscode.window.showWarningMessage(
-        "Stop catalyst-users?",
-        {
-          modal: true,
-          detail:
-            "Nobody can log in or read the Users panel until it is started again. " +
-            "catalyst runs `catalyst identity stop` (docker compose stop) and logs it.",
-        },
-        stop,
-      );
-      if (answer === stop) await runService("stop", stopProvider);
-    }),
+    vscode.commands.registerCommand(IAM_STOP_PROVIDER_COMMAND, stopService),
+    vscode.commands.registerCommand(IAM_POWER_COMMANDS.off, startService),
+    vscode.commands.registerCommand(IAM_POWER_COMMANDS.failed, startService),
+    vscode.commands.registerCommand(IAM_POWER_COMMANDS.running, stopService),
     // The grey switch is never enabled (package.json); registered so it is a known command all the same.
-    vscode.commands.registerCommand(IAM_PROVIDER_BUSY_COMMAND, () => undefined),
+    vscode.commands.registerCommand(IAM_POWER_COMMANDS.starting, () => undefined),
+    vscode.commands.registerCommand(IAM_POWER_COMMANDS.stopping, () => undefined),
   );
   /** Select a user, role or group in the Users panel, while it is visible, never moving focus. */
   async function revealDirectory(kind: DirectoryKind, name: string): Promise<void> {
