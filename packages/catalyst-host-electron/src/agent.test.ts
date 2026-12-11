@@ -33,7 +33,7 @@ describe("the desktop app's active agent (electron-AGENTWINDOW-000002-UVqkd7cL, 
   });
 
   it("says the agent in the native title, in plain text", () => {
-    expect(plainAgentTitle("claude-code")).toBe("Catalyst · claude-code");
-    expect(plainAgentTitle(null)).toBe("Catalyst · no agent");
+    expect(plainAgentTitle("claude-code")).toBe("claude-code");
+    expect(plainAgentTitle(null)).toBe("no agent");
   });
 });
