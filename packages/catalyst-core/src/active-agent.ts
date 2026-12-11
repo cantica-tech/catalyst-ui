@@ -1,3 +1,4 @@
+import { catalystAgentId } from "./agent-detect.js";
 import type { AgentBinding } from "./types.js";
 
 /**
@@ -16,7 +17,9 @@ export type AgentPick = string | null | undefined;
 /** The agent in effect and where it came from, or none. */
 export type ActiveAgent =
   | { kind: "agent"; binding: AgentBinding; source: "picked" | "project" }
-  | { kind: "none"; source: "picked" | "unconfigured" };
+  | { kind: "none"; source: "picked" | "unconfigured" }
+  /** The agent picked, or the first project's, cannot be run here (REQ-000141-UVqkd7cL): `name` says which. */
+  | { kind: "none"; source: "not-runnable"; name: string };
 
 /**
  * The active agent: an explicit pick wins (`null` meaning none); else the first
@@ -25,14 +28,23 @@ export type ActiveAgent =
  * project's binding (its participant or command); any other picked name is a
  * plain chat participant of that name.
  */
-export function resolveActiveAgent(pick: AgentPick, configured: readonly (AgentBinding | null)[]): ActiveAgent {
+export function resolveActiveAgent(
+  pick: AgentPick,
+  configured: readonly (AgentBinding | null)[],
+  runnable?: readonly string[],
+): ActiveAgent {
+  // REQ-000141-UVqkd7cL: with `runnable` given, only an agent `catalyst agent run` can drive here is ever active.
+  const canRun = (name: string) => runnable === undefined || runnable.includes(catalystAgentId(name));
   if (pick === null) return { kind: "none", source: "picked" };
   if (pick !== undefined) {
+    if (!canRun(pick)) return { kind: "none", source: "not-runnable", name: pick };
     const binding = configured.find((b) => b?.name === pick) ?? { name: pick, binding: "chat-participant" };
     return { kind: "agent", binding, source: "picked" };
   }
   const first = configured.find((b): b is AgentBinding => b !== null);
-  return first ? { kind: "agent", binding: first, source: "project" } : { kind: "none", source: "unconfigured" };
+  if (!first) return { kind: "none", source: "unconfigured" };
+  if (!canRun(first.name)) return { kind: "none", source: "not-runnable", name: first.name };
+  return { kind: "agent", binding: first, source: "project" };
 }
 
 /** The active agent's name, or `null` when there is none. */

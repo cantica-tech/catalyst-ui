@@ -1,5 +1,12 @@
 import type { NodeDetailPayload } from "catalyst-core";
-import { AgentTitle, AGENT_TITLE_STYLES, CONTEXT_MENU_STYLES, NodeDetail } from "catalyst-ui";
+import {
+  AgentSettings,
+  AGENT_SETTINGS_STYLES,
+  AgentTitle,
+  AGENT_TITLE_STYLES,
+  CONTEXT_MENU_STYLES,
+  NodeDetail,
+} from "catalyst-ui";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -23,7 +30,20 @@ const TITLE_BAR_HEIGHT = 34;
  * *agent*", or the crossed icon with no agent; the bar drags the window, the agent button picks the agent.
  */
 function TitleBar() {
-  const [agent, setAgent] = useState<AgentTitleState>({ active: null, choices: [] });
+  const [agent, setAgent] = useState<AgentTitleState>({ active: null, choices: [], detected: [] });
+  // The Settings panel (REQ-000141-UVqkd7cL): the detected agents, read again each time it opens.
+  const [settings, setSettings] = useState(false);
+  const pick = (picked: string | null) => {
+    void window.catalyst.pickAgent(picked).then((state) => {
+      if (state) setAgent(state);
+    });
+  };
+  const openSettings = () => {
+    setSettings(true);
+    void window.catalyst.getAgent(true).then((state) => {
+      if (state) setAgent(state);
+    });
+  };
   useEffect(() => {
     const read = () => {
       void window.catalyst.getAgent().then((state) => {
@@ -48,15 +68,34 @@ function TitleBar() {
         flexShrink: 0,
       }}
     >
-      <AgentTitle
-        active={agent.active}
-        choices={agent.choices}
-        onPick={(picked) => {
-          void window.catalyst.pickAgent(picked).then((state) => {
-            if (state) setAgent(state);
-          });
+      <AgentTitle active={agent.active} choices={agent.choices} onPick={pick} />
+      <button
+        type="button"
+        className="catalyst-settings-button"
+        aria-label="Settings"
+        title="Settings"
+        onClick={openSettings}
+        style={{
+          marginLeft: "auto",
+          background: "none",
+          border: "none",
+          color: "inherit",
+          cursor: "pointer",
+          fontSize: 15,
         }}
-      />
+      >
+        ⚙
+      </button>
+      {settings ? (
+        <AgentSettings
+          detected={agent.detected}
+          active={agent.active}
+          onPick={pick}
+          onClose={() => {
+            setSettings(false);
+          }}
+        />
+      ) : null}
     </header>
   );
 }
@@ -144,8 +183,9 @@ style.textContent = `
 body { margin: 0; font-family: system-ui, sans-serif; }
 /* the bar's own background: the crossed icon's halo takes it, so the cross reads cleanly */
 .catalyst-title-bar { -webkit-app-region: drag; user-select: none; background: #ffffff; --catalyst-title-background: #ffffff; }
-.catalyst-title-bar button, .catalyst-context-menu { -webkit-app-region: no-drag; }
-${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}`;
+.catalyst-title-bar button, .catalyst-context-menu, .catalyst-upgrade-modal-backdrop { -webkit-app-region: no-drag; }
+.catalyst-upgrade-modal-backdrop { user-select: text; }
+${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}${AGENT_SETTINGS_STYLES}`;
 document.head.appendChild(style);
 
 const container = document.getElementById("root");
