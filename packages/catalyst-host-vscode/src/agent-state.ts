@@ -37,7 +37,8 @@ export function agentSettingValue(pick: string | null): string {
 }
 
 /** Where the person picks the agent, named in every refusal. */
-const WHERE_TO_PICK = "pick one in Settings (catalyst.agent), with Catalyst: Select Agent, or from the Catalyst title";
+const WHERE_TO_PICK =
+  "pick one with Catalyst: Select Agent, in Settings (catalyst.agent), or from the agent icon in the Instances title";
 
 /**
  * What a call refused for want of a runnable agent says (REQ-000141-UVqkd7cL): none picked, or the one in effect cannot

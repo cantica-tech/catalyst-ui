@@ -59,6 +59,11 @@ export class ActiveAgentState implements vscode.Disposable {
     return this.reading;
   }
 
+  /** Resolves once the agents on this machine are read (BUG-000054-UVqkd7cL: nothing shows "no agent" before). */
+  ready(): Promise<void> {
+    return this.reading ?? Promise.resolve();
+  }
+
   /** The agents detected: catalyst's on this machine, merged with the chat agents installed in VS Code. */
   detected(): AgentCandidate[] {
     return detectAgents(
