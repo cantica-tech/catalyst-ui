@@ -62,7 +62,8 @@ export const UPGRADE_MODAL_STYLES = `
   padding: 2px 4px;
 }
 .${UPGRADE_MODAL_CLASS} .warning { color: var(--vscode-editorWarning-foreground, #cca700); }
-.${UPGRADE_MODAL_CLASS} .agent { display: flex; align-items: center; gap: 6px; }
+.${UPGRADE_MODAL_CLASS} .agent svg { margin: 0 4px 2px; }
+.${UPGRADE_MODAL_CLASS} .agent code { white-space: nowrap; }
 .${UPGRADE_MODAL_CLASS} .agent em { font-style: italic; }
 .${UPGRADE_MODAL_CLASS} .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .${UPGRADE_MODAL_CLASS} button {
