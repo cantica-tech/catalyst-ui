@@ -7,12 +7,11 @@ import {
   meetsRequiredKernelVersion,
   parseChatAgents,
   readDeployedKernelVersion,
-  REQUIRED_KERNEL_VERSION,
 } from "catalyst-core";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { invokeChatParticipant, resolveAndInvoke, scanAvailableAgents } from "./agent-bridge.js";
+import { invokeChatParticipant, scanAvailableAgents } from "./agent-bridge.js";
 import {
   IGNORED_FOLDERS_SETTING,
   ONBOARDING_DISMISSED_PREFIX,
@@ -21,7 +20,7 @@ import {
 } from "../constants.js";
 import type { DeploymentTarget } from "./deployments.js";
 import { buildInstantiationPrompt, findSiblingFrameworkRepo } from "../framework-discovery.js";
-import { syncOfferMessage, type SyncOffer } from "../sync-offer.js";
+import type { SyncOffer } from "../sync-offer.js";
 
 /**
  * The chat participant for a known, detected coding-agent extension —
@@ -182,8 +181,9 @@ export function resolveChatAgentDef(projectRoot: string): AgentBinding | null {
 /**
  * A resolved deployment behind the highest catalyst kernel version
  * this extension build has been verified against gets an actionable
- * offer: nothing runs until the
- * user explicitly clicks "Sync now" — `/sync-framework` mutates real
+ * offer, drawn as a modal of the Instances view listing the versions to
+ * pick (REQ-000139-UVqkd7cL): nothing runs until the
+ * user explicitly presses "Upgrade" — `/sync-framework` mutates real
  * deployment files, so this must never fire silently. The dismiss key
  * includes the target version, so a future bump of
  * `VERIFIED_KERNEL_VERSION` (catalyst-core `kernel-version.ts`) re-prompts even if an earlier
@@ -223,35 +223,4 @@ export function pendingSyncFor(
     belowRequired: !meetsRequiredKernelVersion(deployed),
     dismissKey,
   };
-}
-
-/** Every pending sync in one notification (REQ-000069-UVqkd7cL): "Sync now" syncs each, "Don't ask again" dismisses each. */
-export async function offerToSyncKernels(
-  context: vscode.ExtensionContext,
-  offers: PendingSync[],
-  outputChannel: vscode.OutputChannel,
-): Promise<void> {
-  if (offers.length === 0) return;
-  const choice = await vscode.window.showInformationMessage(
-    syncOfferMessage(offers, REQUIRED_KERNEL_VERSION),
-    "Sync now",
-    "Don't ask again",
-  );
-
-  if (choice === "Don't ask again") {
-    for (const offer of offers) await context.workspaceState.update(offer.dismissKey, true);
-    return;
-  }
-  if (choice !== "Sync now") return;
-
-  for (const offer of offers) {
-    const agentDef = resolveChatAgentDef(offer.path);
-    if (!agentDef) {
-      void vscode.window.showErrorMessage(
-        `Couldn't determine which agent to chat with for "${offer.name}" — catalyst.toml names no "agent" and no "chatAgents".`,
-      );
-      continue;
-    }
-    await resolveAndInvoke(agentDef, "/sync-framework", offer.target, outputChannel);
-  }
 }

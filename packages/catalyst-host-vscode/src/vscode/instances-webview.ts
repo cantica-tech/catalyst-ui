@@ -1,4 +1,11 @@
-import type { InstancesHostMessage, InstancesNode, InstancesViewMessage } from "catalyst-core";
+import type {
+  InstancesHostMessage,
+  InstancesNode,
+  InstancesViewMessage,
+  UpgradeChoice,
+  UpgradeOffer,
+} from "catalyst-core";
+import { parseAgentPick, parseUpgradeChoices } from "catalyst-core";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 
@@ -6,6 +13,26 @@ import { toInstancesNode } from "../instances-serialize.js";
 import { instancesCsp } from "../instances-serialize.js";
 import type { ChainInspectorProvider, InspectorTreeItem } from "./inspector.js";
 import type { NodeActions } from "./node-actions.js";
+
+/** The agent title's state, as the view draws it. */
+export interface AgentTitleState {
+  active: string | null;
+  choices: string[];
+}
+
+/** An upgrade offer waiting for the view (REQ-000139-UVqkd7cL). */
+export interface PendingUpgrade {
+  offers: UpgradeOffer[];
+  required: string;
+  tagsRead: boolean;
+}
+
+/** What the view's title and upgrade modal ask the host to do (REQ-000139-UVqkd7cL). */
+export interface InstancesAgentHandlers {
+  pickAgent: (agent: string | null) => Promise<void>;
+  upgrade: (choices: UpgradeChoice[]) => Promise<void>;
+  dismissUpgrade: (offers: UpgradeOffer[], forever: boolean) => Promise<void>;
+}
 
 /**
  * The Instances view drawn by the extension (vscode-INSPECTOR-000001, 000004; REQ-000125-UVqkd7cL): the tree the
@@ -19,6 +46,10 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
   private ids = new Map<InspectorTreeItem, string>();
   private scheduled: ReturnType<typeof setTimeout> | undefined;
   private readonly visibility = new vscode.EventEmitter<boolean>();
+  /** The title's agent, sent again whenever the view is (re)drawn. */
+  private agent: AgentTitleState = { active: null, choices: [] };
+  /** The upgrade offered and not yet answered: shown on every redraw until it is. */
+  private upgrade: PendingUpgrade | undefined;
   /** Fires when the view is shown or hidden. */
   readonly onDidChangeVisibility = this.visibility.event;
 
@@ -27,6 +58,7 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
     private readonly actions: NodeActions,
     private readonly extensionUri: vscode.Uri,
     private readonly loginCommand: string,
+    private readonly handlers?: InstancesAgentHandlers,
   ) {
     provider.onDidChangeTreeData((changed) => {
       if (changed?.length) this.patch(changed);
@@ -69,6 +101,27 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
       this.visibility.fire(false);
     });
     this.visibility.fire(view.visible);
+  }
+
+  /**
+   * Show the active agent in the title strip ("Catalyst [icon] *name*") and, in plain text, as the view's description
+   * (vscode-AGENT-000002-UVqkd7cL).
+   */
+  showAgent(state: AgentTitleState): void {
+    this.agent = state;
+    if (this.view) this.view.description = state.active ?? "no agent";
+    this.post({ type: "agent", active: state.active, choices: state.choices });
+    if (this.upgrade) this.postUpgrade(this.upgrade);
+  }
+
+  /** Offer the upgrade in the view's modal, now or as soon as the view is drawn (vscode-ONBOARDING-000002-UVqkd7cL). */
+  offerUpgrade(upgrade: PendingUpgrade): void {
+    this.upgrade = upgrade.offers.length ? upgrade : undefined;
+    if (this.upgrade) this.postUpgrade(this.upgrade);
+  }
+
+  private postUpgrade(upgrade: PendingUpgrade): void {
+    this.post({ type: "upgrade", agent: this.agent.active, ...upgrade });
   }
 
   /** Select a row (the search, tracking the entity in the tree), opening the rows above it. */
@@ -128,6 +181,26 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
   private async receive(m: InstancesViewMessage): Promise<void> {
     if (m.type === "ready") {
       this.send();
+      this.showAgent(this.agent);
+      return;
+    }
+    if (m.type === "pickAgent") {
+      const pick = parseAgentPick((m as { agent?: unknown }).agent, this.agent.choices);
+      if (pick !== undefined) await this.handlers?.pickAgent(pick);
+      return;
+    }
+    if (m.type === "upgrade") {
+      const offered = this.upgrade;
+      if (!offered) return;
+      const choices = parseUpgradeChoices((m as { choices?: unknown }).choices, offered.offers);
+      this.upgrade = undefined;
+      if (choices.length) await this.handlers?.upgrade(choices);
+      return;
+    }
+    if (m.type === "upgradeDismiss") {
+      const offered = this.upgrade;
+      this.upgrade = undefined;
+      if (offered) await this.handlers?.dismissUpgrade(offered.offers, (m as { forever?: unknown }).forever === true);
       return;
     }
     if (m.type === "login") {

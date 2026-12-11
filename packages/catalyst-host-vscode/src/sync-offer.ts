@@ -1,3 +1,6 @@
+import type { UpgradeOffer } from "catalyst-core";
+import { upgradeVersions } from "catalyst-core";
+
 /** One instance behind the kernel version this extension build was verified against. */
 export interface SyncOffer {
   name: string;
@@ -25,4 +28,22 @@ export function syncOfferMessage(offers: SyncOffer[], required: string): string 
     ? ` ${below.join(", ")} ${below.length === 1 ? "is" : "are"} below the ${required} this extension requires — some entities may not parse correctly.`
     : "";
   return `${offers.length} catalyst instances can sync: ${listed}.${warning}`;
+}
+
+/**
+ * The upgrade modal's offers (REQ-000139-UVqkd7cL, vscode-ONBOARDING-000002-UVqkd7cL): each deployment behind, with
+ * the versions it can be upgraded to among `releases` (deployed < v <= verified, newest first; the verified version
+ * alone when `releases` is empty). A deployment left with no version is not offered.
+ */
+export function upgradeOffersFor(
+  pending: readonly (SyncOffer & { path: string })[],
+  releases: readonly string[],
+  verified?: string,
+): UpgradeOffer[] {
+  return pending.flatMap((p) => {
+    const versions = upgradeVersions(p.deployed, releases, verified);
+    return versions.length
+      ? [{ key: p.path, name: p.name, deployed: p.deployed, versions, belowRequired: p.belowRequired }]
+      : [];
+  });
 }
