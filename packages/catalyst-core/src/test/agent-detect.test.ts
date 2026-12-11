@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { activeAgentName, resolveActiveAgent } from "../active-agent.js";
-import { detectAgents, parseAgentStatus, renderRunEvent, runnableAgentIds, whyNotRunnable } from "../agent-detect.js";
+import {
+  detectAgents,
+  interactiveAgentArgs,
+  parseAgentStatus,
+  renderRunEvent,
+  runnableAgentIds,
+  whyNotRunnable,
+} from "../agent-detect.js";
 
 /** `catalyst agent status --json` of a catalyst with REQ-000138-yCNjAMXO: `binary` and `runnable` per row. */
 const STATUS = JSON.stringify([
@@ -90,5 +97,15 @@ describe("renderRunEvent", () => {
     expect(
       renderRunEvent({ event: "end", ok: false, turns: 1, cost_usd: 0.5, denied: ["Write"], result: "refused" }),
     ).toBe("✘ failed (1 turn, $0.5000) — denied: Write\nrefused");
+  });
+});
+
+describe("interactiveAgentArgs (REQ-000141-UVqkd7cL)", () => {
+  it("starts each adapter agent's CLI on a first prompt; nothing for another", () => {
+    expect(interactiveAgentArgs("claude-code", "Load BOOTSTRAP.md")).toEqual(["Load BOOTSTRAP.md"]);
+    expect(interactiveAgentArgs("claude", "go")).toEqual(["go"]);
+    expect(interactiveAgentArgs("copilot", "go")).toEqual(["-i", "go"]);
+    expect(interactiveAgentArgs("gemini", "go")).toEqual(["-i", "go"]);
+    expect(interactiveAgentArgs("codex", "go")).toBeNull();
   });
 });

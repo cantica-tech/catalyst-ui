@@ -116,6 +116,21 @@ export class ActiveAgentState implements vscode.Disposable {
     return undefined;
   }
 
+  /**
+   * The active agent's id and command line, after detection, for a run in a terminal (the first-time install); with
+   * none, or no command line known for it, the message saying why. Shows nothing itself.
+   */
+  async cli(): Promise<{ id: string; binary: string } | { refused: string }> {
+    await this.reading;
+    const active = this.current();
+    if (active.kind !== "agent") return { refused: noAgentMessage(active, this.detected()) };
+    const id = catalystAgentId(active.binding.name);
+    const binary = this.detected().find((a) => a.id === id)?.binary;
+    return binary
+      ? { id, binary }
+      : { refused: noAgentMessage({ kind: "none", source: "not-runnable", name: id }, this.detected()) };
+  }
+
   dispose(): void {
     for (const s of this.subscriptions) s.dispose();
     this.changed.dispose();

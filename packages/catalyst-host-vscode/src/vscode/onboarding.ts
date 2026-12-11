@@ -1,7 +1,7 @@
 import type { AgentBinding } from "catalyst-core";
 import {
-  AGENT_PRESETS,
   defaultChatAgent,
+  interactiveAgentArgs,
   IGNORE_FILE,
   kernelSyncTarget,
   meetsRequiredKernelVersion,
@@ -11,7 +11,7 @@ import {
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { invokeChatParticipant, scanAvailableAgents } from "./agent-bridge.js";
+import type { ActiveAgentState } from "./active-agent.js";
 import {
   IGNORED_FOLDERS_SETTING,
   ONBOARDING_DISMISSED_PREFIX,
@@ -21,26 +21,6 @@ import {
 import type { DeploymentTarget } from "./deployments.js";
 import { buildInstantiationPrompt, findSiblingFrameworkRepo } from "../framework-discovery.js";
 import type { SyncOffer } from "../sync-offer.js";
-
-/**
- * The chat participant for a known, detected coding-agent extension —
- * looked up by scanning installed extensions (`scanAvailableAgents`),
- * never by reading a `*.catalyst` pointer's `agent` field, since the
- * whole point here is resolving one for a project that has no pointer
- * yet. `null` when nothing in `AGENT_PRESETS` is actually installed.
- */
-export function detectDefaultAgentBinding(): {
-  id: string;
-  participant: string;
-} | null {
-  const detected = scanAvailableAgents();
-  for (const [id, preset] of Object.entries(AGENT_PRESETS)) {
-    if (detected.some((d) => d.extensionId === preset.extensionId)) {
-      return { id, participant: preset.participant };
-    }
-  }
-  return null;
-}
 
 /** Whether `folder`'s set-up entry was hidden ("Hide here", remembered per folder). */
 export function installOfferHidden(context: vscode.ExtensionContext, folder: vscode.WorkspaceFolder): boolean {
@@ -60,6 +40,7 @@ export function installOfferHidden(context: vscode.ExtensionContext, folder: vsc
 export async function offerToInstall(
   context: vscode.ExtensionContext,
   folder: vscode.WorkspaceFolder,
+  agent: ActiveAgentState,
 ): Promise<boolean> {
   const choice = await vscode.window.showQuickPick(
     [
@@ -125,23 +106,31 @@ export async function offerToInstall(
   if (pick.action === "version") {
     await vscode.commands.executeCommand(SELECT_KERNEL_VERSION_COMMAND);
   } else {
-    await offerAgentDrivenInstantiation(folder);
+    await offerAgentDrivenInstantiation(folder, agent);
   }
   return false;
 }
 
 /**
- * A brand-new deployment still needs a reasoning agent: BOOTSTRAP.md's
- * install procedure has judgment calls (retrofit vs. greenfield,
- * bootstrapping rules from existing code evidence) that aren't
- * mechanically scriptable. What's code-driven now is the dispatch itself:
- * a detected agent extension is picked and invoked directly
- * (`invokeChatParticipant`) instead of copying a prompt to the clipboard
- * and asking the user to paste it in themselves. Clipboard-copy remains
- * only as the last-resort fallback when no known agent extension is
- * detected at all — there's nothing to dispatch to.
+ * A brand-new deployment still needs a reasoning agent: BOOTSTRAP.md's install procedure has judgment calls
+ * (retrofit vs. greenfield, bootstrapping rules from existing code evidence) that are not mechanically scriptable, and
+ * the person answers them. It is no catalyst command `catalyst agent run` could carry, so it runs the active agent's
+ * own command line, interactively, in a terminal of the editor area — never VS Code's Chat view (REQ-000141-UVqkd7cL):
+ * the agent's binary started directly with the prompt as its argument (no shell, B-01), in the folder being set up.
+ * With no runnable active agent, or one whose CLI it does not know how to start, the prompt is copied to the
+ * clipboard instead, saying why.
  */
-export async function offerAgentDrivenInstantiation(folder: vscode.WorkspaceFolder): Promise<void> {
+export async function offerAgentDrivenInstantiation(
+  folder: vscode.WorkspaceFolder,
+  agent: ActiveAgentState,
+): Promise<void> {
+  // Workspace Trust (REQ-000015-UVqkd7cL): installing changes the project.
+  if (!vscode.workspace.isTrusted) {
+    void vscode.window.showWarningMessage(
+      "catalyst is set up only in a trusted workspace — trust this workspace first.",
+    );
+    return;
+  }
   const frameworkPath =
     findSiblingFrameworkRepo(folder.uri.fsPath) ??
     vscode.workspace.getConfiguration("catalyst").get<string>("frameworkPath");
@@ -158,18 +147,27 @@ export async function offerAgentDrivenInstantiation(folder: vscode.WorkspaceFold
   }
 
   const instruction = buildInstantiationPrompt(frameworkPath, folder.uri.fsPath);
-  const agentBinding = detectDefaultAgentBinding();
-
-  if (!agentBinding) {
+  const cli = await agent.cli();
+  const args = "refused" in cli ? null : interactiveAgentArgs(cli.id, instruction);
+  if ("refused" in cli || args === null) {
     await vscode.env.clipboard.writeText(instruction);
+    const why =
+      "refused" in cli ? cli.refused : `Catalyst: no way to start ${cli.id}'s command line on a prompt is known.`;
     void vscode.window.showInformationMessage(
-      "No known coding-agent extension detected — instantiation prompt copied to the clipboard instead. Paste it into your agent.",
+      `${why} The set-up prompt is copied to the clipboard instead: paste it into your agent.`,
     );
     return;
   }
 
-  await invokeChatParticipant(agentBinding.participant, "", instruction);
-  void vscode.window.showInformationMessage(`Sent the instantiation instruction to ${agentBinding.participant}.`);
+  const terminal = vscode.window.createTerminal({
+    name: `catalyst set-up: ${folder.name} (${cli.id})`,
+    shellPath: cli.binary,
+    shellArgs: args,
+    cwd: folder.uri.fsPath,
+    iconPath: new vscode.ThemeIcon("sparkle"),
+    location: vscode.TerminalLocation.Editor,
+  });
+  terminal.show();
 }
 
 /** The chat-agent binding to target for a project root: its first configured `chatAgents` entry, or the zero-config default derived from the plain `agent` field. */

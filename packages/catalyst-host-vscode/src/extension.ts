@@ -945,7 +945,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(SET_UP_FOLDER_COMMAND, async (folderUri: string) => {
       const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === folderUri);
-      if (folder && (await offerToInstall(context, folder))) {
+      if (folder && (await offerToInstall(context, folder, activeAgent))) {
         teardownFolder(folder);
         resolveFolder(folder);
       }

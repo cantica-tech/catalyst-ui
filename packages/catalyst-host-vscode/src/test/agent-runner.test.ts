@@ -79,7 +79,7 @@ describe("every agent call runs headless (REQ-000141-UVqkd7cL, TEST-000111-UVqkd
       const code = readFileSync(f, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/\/\/.*$/gm, "");
-      return /resolveAndInvoke|offerModelFallback|invokeLmModel|vscode\.lm\b/.test(code);
+      return /resolveAndInvoke|offerModelFallback|invokeLmModel|invokeChatParticipant|workbench\.action\.chat|vscode\.lm\b/.test(code);
     });
     assert.deepStrictEqual(offending, []);
   });

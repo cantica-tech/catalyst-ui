@@ -162,6 +162,7 @@ export {
   catalystAgentId,
   detectAgents,
   foundInLabel,
+  interactiveAgentArgs,
   parseAgentStatus,
   renderRunEvent,
   runnableAgentIds,

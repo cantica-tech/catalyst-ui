@@ -115,6 +115,26 @@ export function foundInLabel(agent: AgentCandidate): string {
   return agent.foundIn.map((f) => (f === "system" ? "this machine" : "VS Code")).join(", ");
 }
 
+/**
+ * How each agent's CLI starts an interactive session already given a first prompt: the words after its binary. The
+ * first-time install (REQ-000141-UVqkd7cL) runs it in a terminal, since BOOTSTRAP.md needs the person for its judgment
+ * calls and is no catalyst command `catalyst agent run` could carry. Only the agents catalyst has a run adapter for.
+ */
+const INTERACTIVE_PROMPT_ARGS: Readonly<Record<string, (prompt: string) => string[]>> = {
+  "claude-code": (prompt) => [prompt],
+  copilot: (prompt) => ["-i", prompt],
+  gemini: (prompt) => ["-i", prompt],
+};
+
+/**
+ * The argv (without the binary) that opens `agent`'s CLI interactively on `prompt`; null for an agent this does not
+ * know how to start. Passed to the binary directly, never through a shell (B-01).
+ */
+export function interactiveAgentArgs(agent: string, prompt: string): string[] | null {
+  const make = INTERACTIVE_PROMPT_ARGS[catalystAgentId(agent)] as ((prompt: string) => string[]) | undefined;
+  return make ? make(prompt) : null;
+}
+
 /** The shape of a run event this module renders: `catalyst agent run --json`'s (`spec/run-event.schema.json`). */
 type RenderableRunEvent =
   | { event: "start"; agent: string; command: string; arguments: string }
