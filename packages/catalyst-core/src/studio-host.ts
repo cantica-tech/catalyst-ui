@@ -55,7 +55,8 @@ export interface RunDeps {
 }
 
 /** Why a run is refused while the host has no active agent. */
-export const NO_AGENT_REASON = "No agent is selected: pick one from the Catalyst title, then run it again.";
+export const NO_AGENT_REASON =
+  "No agent is selected: pick one in the Catalyst settings or from the agent icon in the title, then run it again.";
 
 /**
  * The host's side of the console: one per panel. Each run is confirmed by
