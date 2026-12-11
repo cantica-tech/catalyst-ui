@@ -55,9 +55,12 @@ export function agentChoices(
   return [...new Set(names.filter((n) => n.length > 0))];
 }
 
-/** The plain-text title for a host whose own title cannot draw an icon or italics. */
+/**
+ * The plain-text title for a host whose own title cannot draw an icon or italics: the active agent's name, or "no agent",
+ * matching the drawn title, which has no "Catalyst" before the agent either (REQ-000140-UVqkd7cL).
+ */
 export function plainAgentTitle(active: string | null): string {
-  return active ? `Catalyst · ${active}` : "Catalyst · no agent";
+  return active ?? "no agent";
 }
 
 const MAX_AGENT_NAME = 64;
