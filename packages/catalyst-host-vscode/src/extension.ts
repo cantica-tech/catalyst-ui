@@ -1,6 +1,5 @@
 import type { ChainModel, ChainNode } from "catalyst-core";
 import type {
-  AgentBinding,
   DirectoryKind,
   KernelVersionInfo,
   RemoteModuleInfo,
@@ -8,7 +7,7 @@ import type {
   WebviewPayload,
 } from "catalyst-core";
 import {
-  defaultChatAgent,
+  DEFAULT_RELEASE_SOURCE_URL,
   describeAction,
   downloadModuleZip,
   fetchRemoteUiModules,
@@ -20,8 +19,8 @@ import {
   owningDeployment,
   runAction,
   packageUiModule,
-  parseChatAgents,
   readCatalystPointer,
+  readReleaseTags,
   readDeployedKernelVersion,
   REQUIRED_KERNEL_VERSION,
   restoreKernelVersion,
@@ -36,6 +35,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { resolveAndInvoke } from "./vscode/agent-bridge.js";
+import { ActiveAgentState } from "./vscode/active-agent.js";
 import { InstancesWebview } from "./vscode/instances-webview.js";
 import { NodeActions } from "./vscode/node-actions.js";
 import { discoverCommandCandidates, pickCommandAndArgs } from "./command-picker.js";
@@ -51,7 +51,10 @@ import {
   SEARCH_INSTANCES_COMMAND,
   IAM_LOGIN_COMMAND,
   IAM_LOGOUT_COMMAND,
+  IAM_PROVIDER_BUSY_COMMAND,
   IAM_START_PROVIDER_COMMAND,
+  IAM_START_PROVIDER_FAILED_COMMAND,
+  IAM_STOP_PROVIDER_COMMAND,
   CONFIGURE_CRITERION_COMMAND,
   DIAGNOSTIC_COLLECTION_NAME,
   IGNORED_FOLDERS_SETTING,
@@ -74,7 +77,7 @@ import {
   OPEN_DIRECTORY_COMMAND,
   REFRESH_USERS_COMMAND,
   USERS_LOGGED_IN_CONTEXT,
-  USERS_PROVIDER_DOWN_CONTEXT,
+  USERS_SERVICE_CONTEXT,
   USERS_VIEW_ID,
 } from "./constants.js";
 import type { DeploymentTarget, RegisteredDeployment } from "./vscode/deployments.js";
@@ -85,15 +88,21 @@ import { ChainInspectorProvider, type InspectorTreeItem } from "./vscode/inspect
 import { buildSearchItems, NO_DEPLOYMENT, NOT_LOGGED_IN, SEARCH_OPTIONS, searchSelection } from "./instance-search.js";
 import { type BugMove, bugStatusCommands, bugTransition, refusalReason, statusPermission } from "./bug-status.js";
 import { UsersProvider } from "./vscode/users-view.js";
-import { httpProbe, PROBE_INTERVAL_MS, providerIssuer, startProvider } from "./provider-service.js";
-import type { PendingSync } from "./vscode/onboarding.js";
 import {
-  installOfferHidden,
-  offerToInstall,
-  offerToSyncKernels,
-  pendingSyncFor,
-  resolveChatAgentDef,
-} from "./vscode/onboarding.js";
+  httpProbe,
+  PROBE_INTERVAL_MS,
+  providerIssuer,
+  serviceState,
+  startProvider,
+  stopProvider,
+  type RunCatalyst,
+  type RunOutcome,
+  type ServiceRun,
+  type ServiceState,
+} from "./provider-service.js";
+import type { PendingSync } from "./vscode/onboarding.js";
+import { installOfferHidden, offerToInstall, pendingSyncFor } from "./vscode/onboarding.js";
+import { syncOfferMessage, upgradeOffersFor } from "./sync-offer.js";
 import {
   type Answer,
   LEGACY_IAM_PASSWORD_SECRET,
@@ -192,11 +201,22 @@ export function activate(context: vscode.ExtensionContext): void {
     return answer.value;
   };
   void readLoginState();
-  // Whether catalyst-users answers (vscode-IAM-000004-UVqkd7cL): its realm asked over HTTP when the extension
-  // starts, every 30 s, after a start and on refresh; while it does not, the panel offers to start it. Nothing is
-  // read from catalyst-users for this, so the panel itself is still read only when shown or refreshed.
+  // catalyst-users' state, shown by the Users panel's power switch (vscode-IAM-000004-UVqkd7cL, REQ-000138-UVqkd7cL):
+  // its realm asked over HTTP when the extension starts, every 30 s, after a start or stop and on refresh, plus what
+  // the extension itself runs (a start or a stop) and whether the last one failed. Nothing is read from catalyst-users
+  // for this, so the panel itself is still read only when shown or refreshed.
   let issuer: string | undefined;
-  let providerDown: boolean | undefined;
+  let answers: boolean | undefined;
+  let serviceRun: ServiceRun;
+  let lastRunFailed = false;
+  let shownState: ServiceState | undefined;
+  /** Show the switch for the current state (the context key USERS_SERVICE_CONTEXT), when it changed. */
+  const showServiceState = (): void => {
+    const state = serviceState(answers, serviceRun, lastRunFailed);
+    if (state === shownState) return;
+    shownState = state;
+    void vscode.commands.executeCommand("setContext", USERS_SERVICE_CONTEXT, state);
+  };
   /** The first open folder that is a catalyst project: where `catalyst identity status` names the provider. */
   const firstProjectRoot = (): string | undefined =>
     (vscode.workspace.workspaceFolders ?? [])
@@ -207,12 +227,11 @@ export function activate(context: vscode.ExtensionContext): void {
       const root = firstProjectRoot();
       issuer = await providerIssuer(root ? (args) => runAction(root, args) : undefined);
     }
-    const down = !(await httpProbe(issuer));
-    if (down !== providerDown) {
-      providerDown = down;
-      void vscode.commands.executeCommand("setContext", USERS_PROVIDER_DOWN_CONTEXT, down);
-    }
+    answers = await httpProbe(issuer);
+    if (answers) lastRunFailed = false; // a realm that answers is not failing, whoever started it
+    showServiceState();
   };
+  showServiceState();
   void checkProvider();
   const providerTimer = setInterval(() => {
     void checkProvider();
@@ -228,52 +247,76 @@ export function activate(context: vscode.ExtensionContext): void {
       void checkProvider(true);
     }),
   );
-  // Start catalyst-users (vscode-IAM-000004-UVqkd7cL): catalyst's `identity start`, which logs the start, run from
-  // the home directory so the newest catalyst runs it (it needs no project); the folder is asked for only when
-  // catalyst has no catalyst-users checkout logged.
-  let startingProvider = false;
-  context.subscriptions.push(
-    vscode.commands.registerCommand(IAM_START_PROVIDER_COMMAND, async () => {
-      if (startingProvider) {
-        void vscode.window.showInformationMessage("Catalyst: catalyst-users is already being started.");
+  /**
+   * Run a start or a stop of catalyst-users through catalyst (`catalyst identity start|stop`, which logs it), from the
+   * home directory so the newest catalyst runs it (it needs no project), the switch grey meanwhile. The folder is
+   * asked for only when catalyst has no catalyst-users checkout logged. Nobody types a command unless it fails.
+   */
+  const runService = async (
+    verb: "start" | "stop",
+    action: (run: RunCatalyst, folder?: string) => Promise<RunOutcome>,
+  ): Promise<void> => {
+    if (serviceRun) {
+      void vscode.window.showInformationMessage(`Catalyst: catalyst-users is already ${serviceRun}.`);
+      return;
+    }
+    serviceRun = verb === "start" ? "starting" : "stopping";
+    showServiceState();
+    try {
+      const run = (args: string[]) => runAction(homedir(), args);
+      let folder: string | undefined;
+      for (;;) {
+        const outcome = await vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: `Catalyst: ${verb === "start" ? "starting" : "stopping"} catalyst-users…`,
+          },
+          () => action(run, folder),
+        );
+        if (outcome.kind === "needsFolder") {
+          const picked = await vscode.window.showOpenDialog({
+            title: "Your catalyst-users checkout (the folder with its compose.yaml)",
+            openLabel: `${verb === "start" ? "Start" : "Stop"} catalyst-users from here`,
+            canSelectFiles: false,
+            canSelectFolders: true,
+            canSelectMany: false,
+          });
+          if (!picked?.[0]) return; // cancelled: nothing ran, nothing failed
+          folder = picked[0].fsPath;
+          continue;
+        }
+        lastRunFailed = outcome.kind !== "done";
+        if (outcome.kind === "done") void vscode.window.showInformationMessage(`Catalyst: ${outcome.message}`);
+        else void vscode.window.showWarningMessage(`Catalyst: ${outcome.message}.`);
         return;
       }
-      startingProvider = true;
-      try {
-        const run = (args: string[]) => runAction(homedir(), args);
-        let folder: string | undefined;
-        for (;;) {
-          const outcome = await vscode.window.withProgress(
-            { location: vscode.ProgressLocation.Notification, title: "Catalyst: starting catalyst-users…" },
-            () => startProvider(run, folder),
-          );
-          if (outcome.kind === "needsFolder") {
-            const picked = await vscode.window.showOpenDialog({
-              title: "Your catalyst-users checkout (the folder with its compose.yaml)",
-              openLabel: "Start catalyst-users from here",
-              canSelectFiles: false,
-              canSelectFolders: true,
-              canSelectMany: false,
-            });
-            if (!picked?.[0]) return;
-            folder = picked[0].fsPath;
-            continue;
-          }
-          if (outcome.kind === "started") {
-            void vscode.window.showInformationMessage(`Catalyst: ${outcome.message}`);
-            await checkProvider();
-            usersProvider.refresh();
-            void readLoginState();
-          } else {
-            void vscode.window.showWarningMessage(`Catalyst: ${outcome.message}.`);
-            void checkProvider();
-          }
-          return;
-        }
-      } finally {
-        startingProvider = false;
-      }
+    } finally {
+      serviceRun = undefined;
+      await checkProvider();
+      usersProvider.refresh();
+      void readLoginState();
+    }
+  };
+  const startService = () => runService("start", startProvider);
+  context.subscriptions.push(
+    vscode.commands.registerCommand(IAM_START_PROVIDER_COMMAND, startService),
+    vscode.commands.registerCommand(IAM_START_PROVIDER_FAILED_COMMAND, startService),
+    vscode.commands.registerCommand(IAM_STOP_PROVIDER_COMMAND, async () => {
+      const stop = "Stop";
+      const answer = await vscode.window.showWarningMessage(
+        "Stop catalyst-users?",
+        {
+          modal: true,
+          detail:
+            "Nobody can log in or read the Users panel until it is started again. " +
+            "catalyst runs `catalyst identity stop` (docker compose stop) and logs it.",
+        },
+        stop,
+      );
+      if (answer === stop) await runService("stop", stopProvider);
     }),
+    // The grey switch is never enabled (package.json); registered so it is a known command all the same.
+    vscode.commands.registerCommand(IAM_PROVIDER_BUSY_COMMAND, () => undefined),
   );
   /** Select a user, role or group in the Users panel, while it is visible, never moving focus. */
   async function revealDirectory(kind: DirectoryKind, name: string): Promise<void> {
@@ -321,6 +364,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const registeredDeployments = new Map<string, RegisteredDeployment>();
 
   const agentBridgeOutputChannel = vscode.window.createOutputChannel("Catalyst");
+  // The window's one active agent (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): every agent command below
+  // takes its agent from here, so the agent the title shows is the one that runs.
+  const activeAgent = new ActiveAgentState(context.workspaceState, () =>
+    provider.getCorpusRoots().map((corpusRoot) => provider.getProjectRoot(corpusRoot) ?? corpusRoot),
+  );
+  context.subscriptions.push(activeAgent);
   const nodeActions = new NodeActions({
     getModel: (corpusRoot) => provider.getModel(corpusRoot),
     getProjectRoot: (corpusRoot) => provider.getProjectRoot(corpusRoot),
@@ -328,14 +377,9 @@ export function activate(context: vscode.ExtensionContext): void {
     run: (projectRoot, args) => runAction(projectRoot, args),
     showDetail: (corpusRoot, id) => void vscode.commands.executeCommand(SHOW_DETAIL_COMMAND, corpusRoot, id),
     viewMarkdown: (corpusRoot, id) => void vscode.commands.executeCommand(VIEW_MARKDOWN_COMMAND, corpusRoot, id),
-    runAgent: async (projectRoot, command, args) => {
-      const agent = parseChatAgents(projectRoot).at(0) ?? defaultChatAgent(projectRoot);
-      if (!agent) {
-        void vscode.window.showErrorMessage(
-          'Catalyst: no agent to run it — catalyst.toml names no "agent" and no "chatAgents".',
-        );
-        return;
-      }
+    runAgent: async (_projectRoot, command, args) => {
+      const agent = activeAgent.require();
+      if (!agent) return;
       await resolveAndInvoke(agent, `/${command}`, args, agentBridgeOutputChannel);
     },
     refresh: (corpusRoot) => {
@@ -346,7 +390,34 @@ export function activate(context: vscode.ExtensionContext): void {
       agentBridgeOutputChannel.appendLine(line);
     },
   });
-  const instancesView = new InstancesWebview(provider, nodeActions, context.extensionUri, IAM_LOGIN_COMMAND);
+  const instancesView = new InstancesWebview(provider, nodeActions, context.extensionUri, IAM_LOGIN_COMMAND, {
+    pickAgent: (agent) => activeAgent.setPick(agent),
+    upgrade: (choices) => runUpgrades(choices),
+    dismissUpgrade: async (offers, forever) => {
+      if (!forever) return;
+      for (const offer of offers) {
+        const dismissKey = upgradeDismissKeys.get(offer.key);
+        if (dismissKey) await context.workspaceState.update(dismissKey, true);
+      }
+    },
+  });
+  // The title shows the active agent; it is sent again only when it, or what can be picked, changes.
+  let shownAgent = "";
+  const showAgent = (): void => {
+    const state = { active: activeAgent.name(), choices: activeAgent.choices() };
+    const key = JSON.stringify(state);
+    if (key === shownAgent) return;
+    shownAgent = key;
+    instancesView.showAgent(state);
+  };
+  context.subscriptions.push(
+    activeAgent.onDidChange(showAgent),
+    provider.onDidChangeTreeData(() => {
+      showAgent();
+    }),
+    vscode.extensions.onDidChange(showAgent),
+  );
+  showAgent();
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(VIEW_ID, instancesView, {
       webviewOptions: { retainContextWhenHidden: true },
@@ -408,23 +479,49 @@ export function activate(context: vscode.ExtensionContext): void {
             resolveFolder(folder);
           }
         } else if (choice === labels.share) {
-          const agentDef = resolveChatAgentDef(projectRoot);
-          if (!agentDef) {
-            void vscode.window.showErrorMessage(
-              'Couldn\'t determine which agent to run — catalyst.toml names no "agent" and no "chatAgents".',
-            );
-            return;
-          }
+          const agentDef = activeAgent.require();
+          if (!agentDef) return;
           await resolveAndInvoke(agentDef, "/share", "create", agentBridgeOutputChannel);
         }
       });
   }
 
-  // The sync offers of every instance resolved together share one
-  // notification, each offered once per session — re-resolving the
-  // folders never asks again (REQ-000069-UVqkd7cL).
+  // The upgrade offers of every instance resolved together share one
+  // modal of the Instances view, each offered once per session —
+  // re-resolving the folders never asks again (REQ-000069-UVqkd7cL,
+  // REQ-000139-UVqkd7cL). The release tags are read once per session.
   const offeredSync = new Set<string>();
+  const upgradeDismissKeys = new Map<string, string>();
   let pendingSyncs: PendingSync[] = [];
+  let releaseTags: Promise<{ versions: string[]; tagsRead: boolean }> | undefined;
+  const readReleases = (): Promise<{ versions: string[]; tagsRead: boolean }> => {
+    releaseTags ??= readReleaseTags(
+      vscode.workspace.getConfiguration("catalyst").get<string>("releaseSourceUrl", "") || DEFAULT_RELEASE_SOURCE_URL,
+    ).then((read) => {
+      if (read.ok) return { versions: read.versions, tagsRead: read.versions.length > 0 };
+      agentBridgeOutputChannel.appendLine(`catalyst's release tags could not be read: ${read.reason}`);
+      return { versions: [], tagsRead: false };
+    });
+    return releaseTags;
+  };
+  async function offerUpgrades(offers: PendingSync[]): Promise<void> {
+    const { versions, tagsRead } = await readReleases();
+    const upgrades = upgradeOffersFor(offers, versions);
+    if (upgrades.length === 0) return;
+    for (const offer of offers) upgradeDismissKeys.set(offer.path, offer.dismissKey);
+    agentBridgeOutputChannel.appendLine(syncOfferMessage(offers, REQUIRED_KERNEL_VERSION));
+    instancesView.offerUpgrade({ offers: upgrades, required: REQUIRED_KERNEL_VERSION, tagsRead });
+    // The modal is drawn by the Instances view: bring it into sight.
+    if (!instancesView.visible) void vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+  }
+  /** Upgrade pressed: `/sync-framework <version>` for each deployment, through the active agent. */
+  async function runUpgrades(choices: { key: string; version: string }[]): Promise<void> {
+    const agentDef = activeAgent.require();
+    if (!agentDef) return;
+    for (const choice of choices) {
+      await resolveAndInvoke(agentDef, "/sync-framework", choice.version, agentBridgeOutputChannel);
+    }
+  }
   function queueSyncOffer(target: DeploymentTarget, corpusRoot: string): void {
     const offer = pendingSyncFor(context, target, corpusRoot);
     if (!offer || offeredSync.has(offer.dismissKey)) return;
@@ -433,7 +530,7 @@ export function activate(context: vscode.ExtensionContext): void {
       setTimeout(() => {
         const offers = pendingSyncs;
         pendingSyncs = [];
-        void offerToSyncKernels(context, offers, agentBridgeOutputChannel);
+        void offerUpgrades(offers);
       }, 0);
     }
     pendingSyncs.push(offer);
@@ -612,9 +709,15 @@ export function activate(context: vscode.ExtensionContext): void {
       const project =
         projects.length === 1 ? projects[0] : await host.pick(projects, { placeHolder: "Which project?" });
       if (!project) return;
-      await openStudio(context, project.projectRoot, project.label, (message) => {
-        agentBridgeOutputChannel.appendLine(message);
-      });
+      await openStudio(
+        context,
+        project.projectRoot,
+        project.label,
+        (message) => {
+          agentBridgeOutputChannel.appendLine(message);
+        },
+        () => activeAgent.name(),
+      );
     }),
   );
 
@@ -623,25 +726,9 @@ export function activate(context: vscode.ExtensionContext): void {
       const picked = await pickCommandAndArgs(host, discoverCommandCandidates(host));
       if (!picked) return;
 
-      const projectRoot = picked.folder.path;
-      const chatAgents = parseChatAgents(projectRoot);
-      let agentDef: AgentBinding | null = chatAgents.at(0) ?? null;
-      if (chatAgents.length > 1) {
-        const pick = await vscode.window.showQuickPick(
-          chatAgents.map((a) => ({ label: a.name, description: a.binding, a })),
-          { placeHolder: "Which configured agent?" },
-        );
-        if (!pick) return;
-        agentDef = pick.a;
-      }
-      agentDef ??= defaultChatAgent(projectRoot);
-
-      if (!agentDef) {
-        void vscode.window.showErrorMessage(
-          'Couldn\'t determine which agent to chat with — catalyst.toml names no "agent" and no "chatAgents".',
-        );
-        return;
-      }
+      // The active agent, never another (vscode-AGENT-000002-UVqkd7cL): the title is where it is picked.
+      const agentDef = activeAgent.require();
+      if (!agentDef) return;
 
       await resolveAndInvoke(agentDef, `/${picked.cmd.name}`, picked.args, agentBridgeOutputChannel);
     }),
@@ -708,13 +795,8 @@ export function activate(context: vscode.ExtensionContext): void {
         }
       }
 
-      const agentDef = resolveChatAgentDef(projectRoot);
-      if (!agentDef) {
-        void vscode.window.showErrorMessage(
-          'Couldn\'t determine which agent to chat with — catalyst.toml names no "agent" and no "chatAgents".',
-        );
-        return;
-      }
+      const agentDef = activeAgent.require();
+      if (!agentDef) return;
 
       await resolveAndInvoke(agentDef, "/share", `create ${gitInfo}`, agentBridgeOutputChannel);
     }),

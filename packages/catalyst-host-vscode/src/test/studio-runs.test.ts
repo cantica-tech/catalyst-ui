@@ -293,3 +293,54 @@ describe("StudioRuns' tries (studio-SHELL-000020)", () => {
     assert.strictEqual((h.posted[0] as { error: string }).error.startsWith("Not tried: "), true);
   });
 });
+
+describe("StudioRuns with the host's active agent (REQ-000139-UVqkd7cL)", () => {
+  function withAgent(active: () => string | null) {
+    const posted: HostMessage[] = [];
+    const asked: string[] = [];
+    const started: { command: string; agent: string | undefined }[] = [];
+    const runs = new StudioRuns({
+      confirm: (q) => {
+        asked.push(q);
+        return Promise.resolve(true);
+      },
+      start: (command, _args, _onEvent, agent): AgentRun => {
+        started.push({ command, agent });
+        return { cancel: () => undefined, done: new Promise<RunEnd>(() => undefined) };
+      },
+      post: (m) => posted.push(m),
+      agent: "ignored",
+      activeAgent: active,
+    });
+    return { runs, posted, asked, started };
+  }
+
+  it("names and runs with the agent active at the moment of the run", async () => {
+    let current: string | null = "claude-code";
+    const h = withAgent(() => current);
+    await h.runs.handle({ catalyst: "studio", type: "hello" });
+    current = "codex";
+    await h.runs.handle({ catalyst: "studio", type: "run", id: "r1", command: "check-rules", arguments: "" });
+    assert.deepStrictEqual(h.posted[0], {
+      catalyst: "host",
+      type: "hello",
+      runs: true,
+      actions: false,
+      tries: false,
+      agent: "claude-code",
+    });
+    assert.match(h.asked[0], /with codex\?/);
+    assert.deepStrictEqual(h.started, [{ command: "check-rules", agent: "codex" }]);
+  });
+
+  it("refuses a run while there is no agent, asking nothing and starting nothing", async () => {
+    const h = withAgent(() => null);
+    await h.runs.handle({ catalyst: "studio", type: "run", id: "r1", command: "check-rules", arguments: "" });
+    assert.deepStrictEqual(h.asked, []);
+    assert.deepStrictEqual(h.started, []);
+    const last = h.posted.at(-1) as { type: string; event: { event: string; ok: boolean; result: string } };
+    assert.strictEqual(last.type, "run-event");
+    assert.strictEqual(last.event.ok, false);
+    assert.match(last.event.result, /No agent is selected/);
+  });
+});

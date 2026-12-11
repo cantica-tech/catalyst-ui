@@ -54,6 +54,18 @@ describe("startAgentRun (studio-SHELL-000015)", () => {
     expect(realpathSync(cwd)).toBe(realpathSync(project));
   });
 
+  it("passes the host's active agent as --agent before the command (REQ-000139-UVqkd7cL)", async () => {
+    const fake = fakeCatalyst([JSON.stringify(end)]);
+    await startAgentRun(tmpdir(), "sync-framework", "0.134.0", () => undefined, fake.command, "codex").done;
+    const { argv } = JSON.parse(readFileSync(fake.seen, "utf8")) as { argv: string[] };
+    expect(argv).toEqual(["agent", "run", "--json", "--agent", "codex", "sync-framework", "0.134.0"]);
+  });
+
+  it("refuses an agent that is an option or a path", () => {
+    expect(() => startAgentRun(tmpdir(), "alpha", "", () => undefined, ["node"], "--help")).toThrow("not an agent");
+    expect(() => startAgentRun(tmpdir(), "alpha", "", () => undefined, ["node"], "../x")).toThrow("not an agent");
+  });
+
   it("makes up the end when catalyst gives none, with what it said", async () => {
     const fake = fakeCatalyst([], 2, "catalyst: no run adapter for agent 'codex' yet");
     const seen: RunEvent[] = [];

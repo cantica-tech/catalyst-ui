@@ -33,9 +33,15 @@ export async function confirmIn(win: BrowserWindow, question: string): Promise<b
  * --static` over the Studio bundle as a sidecar, a sandboxed window on its
  * page, and the host's side of the bridge — every run and action confirmed
  * by the person in a native dialog, then spawned by this process with no
- * shell (studio-SHELL-000016).
+ * shell (studio-SHELL-000016). Each run uses the app's active agent at that
+ * moment, and none runs without one (REQ-000139-UVqkd7cL,
+ * electron-AGENTWINDOW-000002-UVqkd7cL).
  */
-export async function openStudio(projectRoot: string, title: string): Promise<BrowserWindow> {
+export async function openStudio(
+  projectRoot: string,
+  title: string,
+  activeAgent: () => string | null,
+): Promise<BrowserWindow> {
   const bundle = studioBundle();
   if (!bundle) throw new Error("the Studio bundle is missing: build catalyst-studio first");
   const server: CatalystServer = await startLocalServe(projectRoot, catalystCommand(), 15000, bundle);
@@ -62,7 +68,9 @@ export async function openStudio(projectRoot: string, title: string): Promise<Br
   });
   const runs = new StudioRuns({
     confirm: (question) => confirmIn(win, question),
-    start: (command, args, onEvent) => startAgentRun(projectRoot, command, args, onEvent),
+    start: (command, args, onEvent, agent) =>
+      startAgentRun(projectRoot, command, args, onEvent, catalystCommand(), agent),
+    activeAgent,
     act: (args) => runAction(projectRoot, args),
     post: (message) => {
       if (!win.isDestroyed()) win.webContents.send("catalyst:host", message);

@@ -1,8 +1,9 @@
 /**
- * catalyst-users started from the Users panel when it is not running (`vscode-IAM-000004-UVqkd7cL`,
- * `REQ-000126-UVqkd7cL`). The extension asks only whether the identity provider's realm answers; the start is
- * catalyst's own (`catalyst identity start`, catalyst 0.127.0, `fw-IDENTITY-000018`), which logs it. Pure but for
- * running catalyst and the HTTP probe, both passed in, so it is unit-tested without a VS Code host.
+ * catalyst-users started and stopped from the Users panel's power switch (`vscode-IAM-000004-UVqkd7cL`,
+ * `REQ-000126-UVqkd7cL`, `REQ-000138-UVqkd7cL`). The extension asks only whether the identity provider's realm
+ * answers; the start and the stop are catalyst's own (`catalyst identity start`, catalyst 0.127.0, and `catalyst
+ * identity stop`, catalyst 0.135.0, `fw-IDENTITY-000018`), which log them. Pure but for running catalyst and the HTTP
+ * probe, both passed in, so it is unit-tested without a VS Code host.
  */
 
 import type { ActionResult } from "catalyst-core";
@@ -48,29 +49,78 @@ export async function providerIssuer(run: RunCatalyst | undefined): Promise<stri
   return DEFAULT_ISSUER;
 }
 
-/** What a start ended in. `needsFolder`: catalyst has no catalyst-users checkout logged; ask for one. */
-export type StartOutcome =
-  | { kind: "started"; message: string }
+/**
+ * catalyst-users' state as the power switch shows it (the context key `catalyst.users.service`): `starting` or
+ * `stopping` while the extension runs a start or a stop, `running` while the realm answers, `failed` when the last
+ * start or stop the extension ran failed and the realm does not answer, else `off`.
+ */
+export type ServiceState = "off" | "starting" | "stopping" | "running" | "failed";
+
+/** What the extension is running on catalyst-users right now, if anything. */
+export type ServiceRun = "starting" | "stopping" | undefined;
+
+/**
+ * The state the switch shows: a run in progress wins, then whether the realm answers (`answers`; undefined before the
+ * first probe, read as not answering), then whether the last start or stop failed (`lastFailed`).
+ */
+export function serviceState(answers: boolean | undefined, running: ServiceRun, lastFailed: boolean): ServiceState {
+  if (running) return running;
+  if (answers) return "running";
+  return lastFailed ? "failed" : "off";
+}
+
+/** What a start or a stop ended in. `needsFolder`: catalyst has no catalyst-users checkout logged; ask for one. */
+export type RunOutcome =
+  | { kind: "done"; message: string }
   | { kind: "needsFolder"; message: string }
   | { kind: "tooOld"; message: string }
   | { kind: "failed"; message: string };
+/** What a start ended in (`done`: started). */
+export type StartOutcome = RunOutcome;
+/** What a stop ended in (`done`: stopped). */
+export type StopOutcome = RunOutcome;
 
 /** The arguments of the start: `identity start`, with `--dir <folder>` when one was chosen. */
 export function startArgs(folder?: string): string[] {
   return ["identity", "start", ...(folder ? ["--dir", folder] : [])];
 }
 
-/** Runs `catalyst identity start [--dir <folder>]` and says how it ended. */
-export async function startProvider(run: RunCatalyst, folder?: string): Promise<StartOutcome> {
-  const answer = await run(startArgs(folder));
+/** The arguments of the stop: `identity stop`, with `--dir <folder>` when one was chosen. */
+export function stopArgs(folder?: string): string[] {
+  return ["identity", "stop", ...(folder ? ["--dir", folder] : [])];
+}
+
+/** Runs `catalyst identity <verb> [--dir <folder>]` and says how it ended; `since` is the catalyst that has `verb`. */
+async function runService(
+  run: RunCatalyst,
+  verb: "start" | "stop",
+  since: string,
+  folder: string | undefined,
+): Promise<RunOutcome> {
+  const answer = await run(verb === "start" ? startArgs(folder) : stopArgs(folder));
   const said = (answer.error || answer.output).replace(/^catalyst:\s*/, "").trim();
-  if (answer.ok) return { kind: "started", message: answer.output.trim() || "catalyst-users started" };
-  if (answer.error.includes("invalid choice: 'start'")) {
+  if (answer.ok) {
+    return {
+      kind: "done",
+      message: answer.output.trim() || `catalyst-users ${verb === "start" ? "started" : "stopped"}`,
+    };
+  }
+  if (answer.error.includes(`invalid choice: '${verb}'`)) {
     return {
       kind: "tooOld",
-      message: "starting catalyst-users needs catalyst 0.127.0 or later (`catalyst identity start`)",
+      message: `${verb === "start" ? "starting" : "stopping"} catalyst-users needs catalyst ${since} or later (\`catalyst identity ${verb}\`)`,
     };
   }
   if (!folder && answer.error.includes("pass --dir")) return { kind: "needsFolder", message: said };
-  return { kind: "failed", message: said || "catalyst identity start failed" };
+  return { kind: "failed", message: said || `catalyst identity ${verb} failed` };
+}
+
+/** Runs `catalyst identity start [--dir <folder>]` and says how it ended. */
+export function startProvider(run: RunCatalyst, folder?: string): Promise<StartOutcome> {
+  return runService(run, "start", "0.127.0", folder);
+}
+
+/** Runs `catalyst identity stop [--dir <folder>]` and says how it ended (`REQ-000138-UVqkd7cL`). */
+export function stopProvider(run: RunCatalyst, folder?: string): Promise<StopOutcome> {
+  return runService(run, "stop", "0.135.0", folder);
 }

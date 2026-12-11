@@ -11,13 +11,15 @@ import { StudioRuns } from "../studio-runs.js";
  * Opens the Studio for one project (catalyst roadmap R6.2): a server of its
  * own, `catalyst serve --local --static` over the Studio bundle this
  * extension ships, framed in a webview panel. Closing the panel stops the
- * server.
+ * server. Each run uses the window's active agent at that moment, and none
+ * runs without one (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL).
  */
 export async function openStudio(
   context: vscode.ExtensionContext,
   projectRoot: string,
   title: string,
   log: (message: string) => void,
+  activeAgent: () => string | null,
 ): Promise<void> {
   const studioDir = vscode.Uri.joinPath(context.extensionUri, "dist", "studio").fsPath;
   if (!existsSync(studioDir)) {
@@ -46,7 +48,9 @@ export async function openStudio(
   // host's, asked for by the Studio, confirmed by the person here
   const runs = new StudioRuns({
     confirm: async (question) => (await vscode.window.showWarningMessage(question, { modal: true }, "Run")) === "Run",
-    start: (command, args, onEvent) => startAgentRun(projectRoot, command, args, onEvent),
+    start: (command, args, onEvent, agent) =>
+      startAgentRun(projectRoot, command, args, onEvent, catalystCommand(), agent),
+    activeAgent,
     act: (args) => runAction(projectRoot, args),
     post: (message) => {
       void panel.webview.postMessage(message);

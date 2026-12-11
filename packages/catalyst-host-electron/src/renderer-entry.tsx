@@ -1,8 +1,9 @@
 import type { NodeDetailPayload } from "catalyst-core";
-import { NodeDetail } from "catalyst-ui";
+import { AgentTitle, AGENT_TITLE_STYLES, CONTEXT_MENU_STYLES, NodeDetail } from "catalyst-ui";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import type { AgentTitleState } from "./agent.js";
 import { GraphView } from "./GraphView.js";
 import type { GraphLayout } from "./graph.js";
 import type { CatalystApi, ProjectUpdate } from "./preload.js";
@@ -12,6 +13,52 @@ declare global {
   interface Window {
     catalyst: CatalystApi;
   }
+}
+
+/** The drawn title bar's height; main.ts's TITLE_BAR_HEIGHT is the same. */
+const TITLE_BAR_HEIGHT = 34;
+
+/**
+ * The window's title bar, drawn here (electron-AGENTWINDOW-000002-UVqkd7cL, REQ-000139-UVqkd7cL): "Catalyst [agent
+ * icon] *agent*", or the crossed icon with no agent; the bar drags the window, the agent button picks the agent.
+ */
+function TitleBar() {
+  const [agent, setAgent] = useState<AgentTitleState>({ active: null, choices: [] });
+  useEffect(() => {
+    const read = () => {
+      void window.catalyst.getAgent().then((state) => {
+        if (state) setAgent(state);
+      });
+    };
+    read();
+    return window.catalyst.onAgentChanged(read);
+  }, []);
+  const mac = navigator.userAgent.includes("Mac");
+  return (
+    <header
+      className="catalyst-title-bar"
+      style={{
+        height: TITLE_BAR_HEIGHT,
+        display: "flex",
+        alignItems: "center",
+        // room for the window's own controls: the traffic lights left on macOS, the overlay right elsewhere
+        paddingLeft: mac ? 76 : 4,
+        paddingRight: mac ? 4 : 140,
+        borderBottom: "1px solid rgba(127, 127, 127, 0.3)",
+        flexShrink: 0,
+      }}
+    >
+      <AgentTitle
+        active={agent.active}
+        choices={agent.choices}
+        onPick={(picked) => {
+          void window.catalyst.pickAgent(picked).then((state) => {
+            if (state) setAgent(state);
+          });
+        }}
+      />
+    </header>
+  );
 }
 
 function App() {
@@ -49,6 +96,7 @@ function App() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      <TitleBar />
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <nav style={{ width: 220, overflow: "auto" }}>
           <button onClick={() => void handleAddProject()}>Add project…</button>
@@ -89,6 +137,16 @@ function App() {
     </div>
   );
 }
+
+// The title bar drags the window; its button and menu do not. (The page's CSP allows inline styles.)
+const style = document.createElement("style");
+style.textContent = `
+body { margin: 0; font-family: system-ui, sans-serif; }
+/* the bar's own background: the crossed icon's halo takes it, so the cross reads cleanly */
+.catalyst-title-bar { -webkit-app-region: drag; user-select: none; background: #ffffff; --catalyst-title-background: #ffffff; }
+.catalyst-title-bar button, .catalyst-context-menu { -webkit-app-region: no-drag; }
+${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}`;
+document.head.appendChild(style);
 
 const container = document.getElementById("root");
 if (container) createRoot(container).render(<App />);

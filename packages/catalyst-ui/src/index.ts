@@ -1,5 +1,5 @@
 /** This package's version; equals its package.json (tested). */
-export const VERSION = "0.87.0";
+export const VERSION = "0.88.0";
 
 export { NodeDetail } from "./NodeDetail.js";
 export type { NodeDetailProps } from "./NodeDetail.js";
@@ -20,3 +20,16 @@ export {
   visibleRows,
 } from "./InstancesTree.js";
 export type { InstancesTreeProps } from "./InstancesTree.js";
+export { AgentIcon } from "./AgentIcon.js";
+export type { AgentIconProps } from "./AgentIcon.js";
+export {
+  AgentTitle,
+  AGENT_TITLE_CLASS,
+  AGENT_TITLE_STYLES,
+  agentMenuEntries,
+  NO_AGENT_KEY,
+  pickFromKey,
+} from "./AgentTitle.js";
+export type { AgentTitleProps } from "./AgentTitle.js";
+export { UpgradeModal, UPGRADE_MODAL_CLASS, UPGRADE_MODAL_STYLES, upgradeChoices } from "./UpgradeModal.js";
+export type { UpgradeModalProps } from "./UpgradeModal.js";

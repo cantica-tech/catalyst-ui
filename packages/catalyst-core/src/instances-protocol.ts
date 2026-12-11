@@ -42,7 +42,18 @@ export type InstancesHostMessage =
   | { type: "tree"; roots: InstancesNode[]; loggedIn: boolean }
   | { type: "patch"; nodes: { id: string; label: string }[] }
   | { type: "menu"; id: string; x: number; y: number; entries: MenuEntry[] }
-  | { type: "reveal"; id: string; focus: boolean };
+  | { type: "reveal"; id: string; focus: boolean }
+  | { type: "agent"; active: string | null; choices: string[] }
+  | {
+      type: "upgrade";
+      offers: UpgradeOffer[];
+      /** The agent the upgrade will run with; none disables it. */
+      agent: string | null;
+      /** The kernel this UI requires; below it, entities may not parse. */
+      required: string;
+      /** False when the release tags could not be read: the verified version alone is listed. */
+      tagsRead: boolean;
+    };
 
 /** What the view sends the host. */
 export type InstancesViewMessage =
@@ -50,4 +61,51 @@ export type InstancesViewMessage =
   | { type: "click"; id: string }
   | { type: "menu"; id: string; x: number; y: number }
   | { type: "choose"; id: string; key: string }
-  | { type: "login" };
+  | { type: "login" }
+  /** A pick in the title's agent list: a name, or null for "No agent". */
+  | { type: "pickAgent"; agent: string | null }
+  /** Upgrade pressed: each checked deployment and the version picked for it. */
+  | { type: "upgrade"; choices: UpgradeChoice[] }
+  /** The upgrade modal closed without upgrading; `forever` is "Don't ask again". */
+  | { type: "upgradeDismiss"; forever: boolean };
+
+/**
+ * One deployment the upgrade modal offers (REQ-000139-UVqkd7cL,
+ * vscode-ONBOARDING-000002-UVqkd7cL): its versions newest first, never above
+ * the verified kernel.
+ */
+export interface UpgradeOffer {
+  /** Identifies the deployment to the host (its project root). */
+  key: string;
+  name: string;
+  deployed: string;
+  versions: string[];
+  /** Below the version this UI requires: some entities may not parse correctly. */
+  belowRequired: boolean;
+}
+
+/** A deployment to upgrade and the version picked for it. */
+export interface UpgradeChoice {
+  key: string;
+  version: string;
+}
+
+/**
+ * The upgrade choices a view sent, which are untrusted (B-02): only a
+ * deployment that was offered, with a version offered for it, each once;
+ * anything else is dropped. Empty when nothing valid remains.
+ */
+export function parseUpgradeChoices(value: unknown, offers: readonly UpgradeOffer[]): UpgradeChoice[] {
+  if (!Array.isArray(value)) return [];
+  const byKey = new Map(offers.map((o) => [o.key, o]));
+  const chosen = new Map<string, string>();
+  for (const item of value as unknown[]) {
+    if (typeof item !== "object" || item === null) continue;
+    const { key, version } = item as { key?: unknown; version?: unknown };
+    if (typeof key !== "string" || typeof version !== "string") continue;
+    const offer = byKey.get(key);
+    if (!offer?.versions.includes(version) || chosen.has(key)) continue;
+    chosen.set(key, version);
+  }
+  return [...chosen].map(([key, version]) => ({ key, version }));
+}

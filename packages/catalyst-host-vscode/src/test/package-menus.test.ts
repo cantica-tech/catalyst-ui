@@ -70,24 +70,75 @@ describe("the Users panel's login and logout buttons (REQ-000075-UVqkd7cL)", () 
   });
 });
 
-describe("the Users panel's Start catalyst-users button (vscode-IAM-000004-UVqkd7cL)", () => {
-  it("shows only while catalyst-users does not answer", () => {
+describe("the Users panel's power switch (vscode-IAM-000004-UVqkd7cL, REQ-000138-UVqkd7cL)", () => {
+  const SWITCH: [string, string, string][] = [
+    // command, the state(s) it shows for, its icons
+    ["catalyst.iam.startProvider", "catalyst.users.service == off", "power-off"],
+    ["catalyst.iam.startProvider.failed", "catalyst.users.service == failed", "power-failed"],
+    ["catalyst.iam.stopProvider", "catalyst.users.service == running", "power-running"],
+    ["catalyst.iam.providerBusy", "catalyst.users.service =~ /^(starting|stopping)$/", "power-starting"],
+  ];
+  const commands = manifest.contributes.commands as (Command & { enablement?: string })[];
+
+  it("shows one command per state, each only for its own", () => {
+    for (const [id, when] of SWITCH) assert.strictEqual(entry(id)?.when, `view == catalystUsers && ${when}`);
+  });
+
+  it("sits right of Refresh Users, all four in the same place", () => {
+    const refresh = order(entry("catalyst.users.refresh"));
+    for (const [id] of SWITCH) assert.strictEqual(order(entry(id)), refresh + 1, id);
+  });
+
+  it("no longer shows the old start button left of the login", () => {
+    assert.ok(!usersTitle.some((m) => m.when?.includes("catalyst.users.providerDown")));
+  });
+
+  it("has the power icons, light and dark, packaged", () => {
+    for (const [id, , icon] of SWITCH) assertPackagedIcons(id, icon);
+  });
+
+  it("colours them black (light grey in a dark theme), red, green and dark grey", () => {
+    const fill = (name: string) => /fill="(#[0-9A-F]{6})"/.exec(readFileSync(join(ROOT, name), "utf8"))?.[1];
+    assert.strictEqual(fill("resources/icons/power-off-light.svg"), "#000000");
+    assert.strictEqual(fill("resources/icons/power-off-dark.svg"), "#C5C5C5");
+    for (const theme of ["light", "dark"]) {
+      const [r, g, b] = [1, 3, 5].map((i) =>
+        parseInt(fill(`resources/icons/power-running-${theme}.svg`)!.slice(i, i + 2), 16),
+      );
+      assert.ok(g > r && g > b, `running is green (${theme})`);
+      const [fr, fg, fb] = [1, 3, 5].map((i) =>
+        parseInt(fill(`resources/icons/power-failed-${theme}.svg`)!.slice(i, i + 2), 16),
+      );
+      assert.ok(fr > fg && fr > fb, `failed is red (${theme})`);
+      const grey = fill(`resources/icons/power-starting-${theme}.svg`)!;
+      assert.ok(grey.slice(1, 3) === grey.slice(3, 5) && grey.slice(3, 5) === grey.slice(5, 7), `a grey (${theme})`);
+    }
+  });
+
+  it("blinks the grey one and never enables it", () => {
+    for (const theme of ["light", "dark"])
+      assert.match(
+        readFileSync(join(ROOT, `resources/icons/power-starting-${theme}.svg`), "utf8"),
+        /<animate attributeName="opacity"[^>]*repeatCount="indefinite"/,
+      );
+    assert.strictEqual(commands.find((c) => c.command === "catalyst.iam.providerBusy")?.enablement, "false");
+    for (const [id] of SWITCH.slice(0, 3))
+      assert.strictEqual(commands.find((c) => c.command === id)?.enablement, undefined, `${id} is enabled`);
+  });
+
+  it("keeps Start catalyst-users in the Command Palette, and Stop while it runs", () => {
+    const palette = manifest.contributes.menus.commandPalette;
     assert.strictEqual(
-      entry("catalyst.iam.startProvider")?.when,
-      "view == catalystUsers && catalyst.users.providerDown",
+      manifest.contributes.commands.find((c) => c.command === "catalyst.iam.startProvider")?.title,
+      "Catalyst: Start catalyst-users",
     );
-  });
-
-  it("sits left of the log-in and log-out buttons", () => {
-    const start = order(entry("catalyst.iam.startProvider"));
-    assert.ok(start < order(entry("catalyst.iam.login")));
-    assert.ok(start < order(entry("catalyst.iam.logout")));
-  });
-
-  it("is titled Start catalyst-users, with the users-management-service icons, packaged", () => {
-    const command = manifest.contributes.commands.find((c) => c.command === "catalyst.iam.startProvider");
-    assert.strictEqual(command?.title, "Catalyst: Start catalyst-users");
-    assertPackagedIcons("catalyst.iam.startProvider", "users-management-service");
+    assert.ok(!palette.some((m) => m.command === "catalyst.iam.startProvider"));
+    assert.strictEqual(
+      palette.find((m) => m.command === "catalyst.iam.stopProvider")?.when,
+      "catalyst.users.service == running",
+    );
+    for (const id of ["catalyst.iam.startProvider.failed", "catalyst.iam.providerBusy"])
+      assert.strictEqual(palette.find((m) => m.command === id)?.when, "false");
   });
 });
 
