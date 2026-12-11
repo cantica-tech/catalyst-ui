@@ -1,4 +1,4 @@
-import { foundInLabel, whyNotRunnable, type AgentCandidate } from "catalyst-core";
+import { foundInLabel, whyNotRunnable, type AgentCandidate } from "catalyst-core/agent-labels";
 import { useEffect, useRef, type KeyboardEvent, type ReactElement } from "react";
 
 import { UPGRADE_MODAL_CLASS, UPGRADE_MODAL_STYLES } from "./UpgradeModal.js";

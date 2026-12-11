@@ -14,6 +14,10 @@
     "./graph-artifact": {
       "types": "./dist/graph-artifact.d.ts",
       "default": "./dist/graph-artifact.js"
+    },
+    "./agent-labels": {
+      "types": "./dist/agent-labels.d.ts",
+      "default": "./dist/agent-labels.js"
     }
   },
   "scripts": {

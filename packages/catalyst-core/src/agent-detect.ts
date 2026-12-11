@@ -1,4 +1,7 @@
 import { AGENT_PRESETS } from "./agent-bridge.js";
+import type { AgentCandidate } from "./agent-labels.js";
+
+export { foundInLabel, whyNotRunnable, type AgentCandidate } from "./agent-labels.js";
 
 /**
  * The agents a host can offer in its selector (REQ-000141-UVqkd7cL; vscode-AGENT-000002-UVqkd7cL,
@@ -6,20 +9,6 @@ import { AGENT_PRESETS } from "./agent-bridge.js";
  * chat agents installed in VS Code when the host is the extension. Only an agent `catalyst agent run` can drive here
  * can be picked: every call catalyst makes through an agent runs headless, never in an IDE's chat.
  */
-
-/** One agent found, by its catalyst id (`claude-code`, `copilot`, …). */
-export interface AgentCandidate {
-  /** The id `catalyst agent run --agent` takes. */
-  id: string;
-  /** The command line `catalyst agent run` starts for it; null when catalyst has no run adapter for it. */
-  binary: string | null;
-  /** `catalyst agent run` can drive it here: a run adapter exists and its command line is on PATH. */
-  runnable: boolean;
-  /** catalyst is wired into it on this machine (`catalyst agent install`). */
-  installed: boolean;
-  /** Where it was found: `system` (catalyst agent status), `vscode` (an installed VS Code extension). */
-  foundIn: ("system" | "vscode")[];
-}
 
 /**
  * The agents catalyst has a run adapter for, with their command line: used only when catalyst is older than
@@ -101,18 +90,6 @@ export function catalystAgentId(name: string): string {
 /** The ids of the agents that can be picked: those `catalyst agent run` can drive here. */
 export function runnableAgentIds(agents: readonly AgentCandidate[]): string[] {
   return agents.filter((a) => a.runnable).map((a) => a.id);
-}
-
-/** Why an agent cannot be picked, for the selector; null when it can. */
-export function whyNotRunnable(agent: AgentCandidate): string | null {
-  if (agent.runnable) return null;
-  if (agent.binary === null) return "no command line catalyst can run";
-  return `\`${agent.binary}\` is not on PATH`;
-}
-
-/** Where an agent was found, for the selector. */
-export function foundInLabel(agent: AgentCandidate): string {
-  return agent.foundIn.map((f) => (f === "system" ? "this machine" : "VS Code")).join(", ");
 }
 
 /**
