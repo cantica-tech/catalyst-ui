@@ -5,9 +5,10 @@ import { AgentIcon } from "./AgentIcon.js";
 import { ContextMenu } from "./ContextMenu.js";
 
 /**
- * The title "Catalyst [agent icon] *agent name*" (REQ-000139-UVqkd7cL; vscode-AGENT-000002-UVqkd7cL,
- * electron-AGENTWINDOW-000002-UVqkd7cL): the active agent's name in italics after its icon, or "Catalyst" and the icon
- * crossed from top right to bottom left when no agent is used or selected. The icon and the name are one button that
+ * The title "[agent icon] *agent name*" (REQ-000139-UVqkd7cL; vscode-AGENT-000002-UVqkd7cL,
+ * electron-AGENTWINDOW-000002-UVqkd7cL): the active agent's name in italics after its icon, or the icon crossed from
+ * top right to bottom left when no agent is used or selected. No "Catalyst" before the icon: the host's own title
+ * already names catalyst. The icon and the name are one button that
  * lists the agents to pick, and "No agent". Host-agnostic: it reports the pick, a name or `null`.
  */
 export interface AgentTitleProps {
@@ -92,7 +93,6 @@ export function AgentTitle({ active, choices, onPick }: AgentTitleProps): ReactE
   );
   return (
     <div className={AGENT_TITLE_CLASS} role="heading" aria-level={1}>
-      <span>Catalyst</span>
       {onPick ? (
         <button
           ref={button}

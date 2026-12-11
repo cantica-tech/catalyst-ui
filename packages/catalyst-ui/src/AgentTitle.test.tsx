@@ -21,12 +21,12 @@ afterEach(() => {
 });
 
 describe("AgentTitle (vscode-AGENT-000002-UVqkd7cL, REQ-000139-UVqkd7cL)", () => {
-  it("reads Catalyst, the agent icon, then the agent's name in italics", () => {
+  it("reads the agent icon, then the agent's name in italics", () => {
     act(() => {
       root.render(<AgentTitle active="claude-code" choices={["claude-code"]} onPick={() => undefined} />);
     });
     const title = container.querySelector('[role="heading"]');
-    expect(title?.textContent).toBe("Catalystclaude-code");
+    expect(title?.textContent).toBe("claude-code");
     expect(title?.querySelector("em")?.textContent).toBe("claude-code");
     const icon = title?.querySelector("svg");
     expect(icon?.getAttribute("data-crossed")).toBe("false");
