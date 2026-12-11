@@ -71,20 +71,26 @@ describe("the Users panel's login and logout buttons (REQ-000075-UVqkd7cL)", () 
 });
 
 describe("the Users panel's power switch (vscode-IAM-000004-UVqkd7cL, REQ-000138-UVqkd7cL)", () => {
-  const SWITCH: [string, string, string][] = [
-    // command, the state(s) it shows for, its icons
-    ["catalyst.iam.startProvider", "catalyst.users.service == off", "power-off"],
-    ["catalyst.iam.startProvider.failed", "catalyst.users.service == failed", "power-failed"],
-    ["catalyst.iam.stopProvider", "catalyst.users.service == running", "power-running"],
-    ["catalyst.iam.providerBusy", "catalyst.users.service =~ /^(starting|stopping)$/", "power-starting"],
+  const SWITCH: [string, string, string, string][] = [
+    // command, the state it shows for, its icons, its title: what its hover says (STEP-000114-UVqkd7cL)
+    ["catalyst.iam.power.off", "off", "power-off", "click to start"],
+    ["catalyst.iam.power.failed", "failed", "power-failed", "click to start"],
+    ["catalyst.iam.power.starting", "starting", "power-starting", "starting"],
+    ["catalyst.iam.power.stopping", "stopping", "power-starting", "stopping"],
+    ["catalyst.iam.power.running", "running", "power-running", "started"],
   ];
   const commands = manifest.contributes.commands as (Command & { enablement?: string })[];
 
   it("shows one command per state, each only for its own", () => {
-    for (const [id, when] of SWITCH) assert.strictEqual(entry(id)?.when, `view == catalystUsers && ${when}`);
+    for (const [id, state] of SWITCH)
+      assert.strictEqual(entry(id)?.when, `view == catalystUsers && catalyst.users.service == ${state}`);
   });
 
-  it("sits right of Refresh Users, all four in the same place", () => {
+  it("says its state on hover: click to start, starting, stopping or started", () => {
+    for (const [id, , , title] of SWITCH) assert.strictEqual(commands.find((c) => c.command === id)?.title, title, id);
+  });
+
+  it("sits right of Refresh Users, all five in the same place", () => {
     const refresh = order(entry("catalyst.users.refresh"));
     for (const [id] of SWITCH) assert.strictEqual(order(entry(id)), refresh + 1, id);
   });
@@ -121,12 +127,15 @@ describe("the Users panel's power switch (vscode-IAM-000004-UVqkd7cL, REQ-000138
         readFileSync(join(ROOT, `resources/icons/power-starting-${theme}.svg`), "utf8"),
         /<animate attributeName="opacity"[^>]*repeatCount="indefinite"/,
       );
-    assert.strictEqual(commands.find((c) => c.command === "catalyst.iam.providerBusy")?.enablement, "false");
-    for (const [id] of SWITCH.slice(0, 3))
-      assert.strictEqual(commands.find((c) => c.command === id)?.enablement, undefined, `${id} is enabled`);
+    for (const [id, state] of SWITCH)
+      assert.strictEqual(
+        commands.find((c) => c.command === id)?.enablement,
+        state === "starting" || state === "stopping" ? "false" : undefined,
+        id,
+      );
   });
 
-  it("keeps Start catalyst-users in the Command Palette, and Stop while it runs", () => {
+  it("keeps Start catalyst-users in the Command Palette, Stop while it runs, and the switch's commands out", () => {
     const palette = manifest.contributes.menus.commandPalette;
     assert.strictEqual(
       manifest.contributes.commands.find((c) => c.command === "catalyst.iam.startProvider")?.title,
@@ -137,8 +146,7 @@ describe("the Users panel's power switch (vscode-IAM-000004-UVqkd7cL, REQ-000138
       palette.find((m) => m.command === "catalyst.iam.stopProvider")?.when,
       "catalyst.users.service == running",
     );
-    for (const id of ["catalyst.iam.startProvider.failed", "catalyst.iam.providerBusy"])
-      assert.strictEqual(palette.find((m) => m.command === id)?.when, "false");
+    for (const [id] of SWITCH) assert.strictEqual(palette.find((m) => m.command === id)?.when, "false", id);
   });
 });
 
