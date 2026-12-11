@@ -44,6 +44,16 @@ describe("agent detection (REQ-000141-UVqkd7cL, TEST-000108-UVqkd7cL)", () => {
     expect(agents.find((a) => a.id === "codex")?.binary).toBeNull();
   });
 
+  it("leaves out an agent catalyst is neither installed in nor can run (BUG-000053-UVqkd7cL)", () => {
+    const status = JSON.stringify([
+      { agent: "claude-code", installed: true, parts: {}, binary: "claude", runnable: true },
+      { agent: "copilot", installed: false, parts: {}, binary: "copilot", runnable: true },
+      { agent: "codex", installed: true, parts: {}, binary: null, runnable: false },
+      { agent: "cursor", installed: false, parts: {}, binary: null, runnable: false },
+    ]);
+    expect(parseAgentStatus(status).map((a) => a.id)).toEqual(["claude-code", "copilot", "codex"]);
+  });
+
   it("gives nothing for output that is not catalyst's, and drops an id that is not one", () => {
     expect(parseAgentStatus("not json")).toEqual([]);
     expect(parseAgentStatus("{}")).toEqual([]);
