@@ -27,8 +27,8 @@ const PRESET_TO_AGENT: Readonly<Record<string, string>> = { claude: "claude-code
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 /**
- * The agents of `catalyst agent status --json`, each with whether `catalyst agent run` can drive it; nothing when the
- * output is not that. A row without `runnable` (catalyst before REQ-000138-yCNjAMXO) is runnable only when catalyst
+ * The agents of `catalyst agent status --json` catalyst is installed in or `catalyst agent run` can drive here, each
+ * with whether it can run; an agent catalyst merely knows how to wire is left out. Nothing when the output is not that. A row without `runnable` (catalyst before REQ-000138-yCNjAMXO) is runnable only when catalyst
  * has a run adapter for it.
  */
 export function parseAgentStatus(statusJson: string): AgentCandidate[] {
@@ -46,11 +46,14 @@ export function parseAgentStatus(statusJson: string): AgentCandidate[] {
     const reported = typeof r.runnable === "boolean";
     const binary =
       typeof r.binary === "string" ? r.binary : r.binary === null ? null : (ADAPTER_BINARIES[r.agent] ?? null);
+    const runnable = reported ? (r.runnable as boolean) : r.agent in ADAPTER_BINARIES;
+    // catalyst lists every agent it can wire: only one it is installed in, or can run, is detected (BUG-000053-UVqkd7cL).
+    if (r.installed !== true && !runnable) return [];
     return [
       {
         id: r.agent,
         binary,
-        runnable: reported ? (r.runnable as boolean) : r.agent in ADAPTER_BINARIES,
+        runnable,
         installed: r.installed === true,
         foundIn: ["system"],
       },
