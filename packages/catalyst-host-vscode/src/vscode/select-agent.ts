@@ -1,6 +1,7 @@
 import { foundInLabel, whyNotRunnable } from "catalyst-core";
 import * as vscode from "vscode";
 
+import { agentItemDescription } from "../agent-state.js";
 import type { ActiveAgentState } from "./active-agent.js";
 
 /** A quick-pick item: an agent id, or null for No agent; `why` set when it cannot be picked. */
@@ -23,7 +24,7 @@ export async function pickAgentInQuickPick(state: ActiveAgentState): Promise<voi
   const others = detected.filter((a) => !a.runnable);
   const item = (id: string, binary: string | null, where: string, why: string | null): AgentItem => ({
     label: `${id === active ? "$(check) " : ""}${id}`,
-    description: [binary ? `\`${binary}\`` : null, where].filter(Boolean).join(" · "),
+    description: agentItemDescription(binary, where),
     detail: why ? `Cannot run catalyst's calls here: ${why}` : undefined,
     agent: id,
     why,

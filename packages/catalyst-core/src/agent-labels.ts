@@ -18,11 +18,14 @@ export interface AgentCandidate {
   foundIn: ("system" | "vscode")[];
 }
 
-/** Why an agent cannot be picked, for the selector; null when it can. */
+/**
+ * Why an agent cannot be picked, for the selector; null when it can. Plain text, no Markdown: VS Code's quick pick and
+ * the desktop app's settings show it as written (BUG-000052-UVqkd7cL).
+ */
 export function whyNotRunnable(agent: AgentCandidate): string | null {
   if (agent.runnable) return null;
   if (agent.binary === null) return "no command line catalyst can run";
-  return `\`${agent.binary}\` is not on PATH`;
+  return `${agent.binary} is not on PATH`;
 }
 
 /** Where an agent was found, for the selector. */
