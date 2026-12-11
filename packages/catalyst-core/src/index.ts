@@ -134,5 +134,36 @@ export {
   type StudioAction,
   type StudioRead,
 } from "./actions.js";
-export { BATCH_LIMIT, StudioRuns, type HostMessage, type RunDeps, type StudioMessage } from "./studio-host.js";
-export type { InstancesHostMessage, InstancesNode, InstancesViewMessage, MenuEntry } from "./instances-protocol.js";
+export {
+  BATCH_LIMIT,
+  NO_AGENT_REASON,
+  StudioRuns,
+  type HostMessage,
+  type RunDeps,
+  type StudioMessage,
+} from "./studio-host.js";
+export type {
+  InstancesHostMessage,
+  InstancesNode,
+  InstancesViewMessage,
+  MenuEntry,
+  UpgradeChoice,
+  UpgradeOffer,
+} from "./instances-protocol.js";
+export { parseUpgradeChoices } from "./instances-protocol.js";
+export {
+  DEFAULT_RELEASE_SOURCE_URL,
+  parseReleaseTags,
+  readReleaseTags,
+  upgradeVersions,
+  type ReleaseTags,
+} from "./kernel-releases.js";
+export {
+  activeAgentName,
+  agentChoices,
+  parseAgentPick,
+  plainAgentTitle,
+  resolveActiveAgent,
+  type ActiveAgent,
+  type AgentPick,
+} from "./active-agent.js";

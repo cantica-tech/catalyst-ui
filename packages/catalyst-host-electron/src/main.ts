@@ -3,9 +3,21 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import type { ChainModel } from "catalyst-core";
-import { resolveCorpusRoot, watchProject } from "catalyst-core";
+import {
+  activeAgentName,
+  agentChoices,
+  defaultChatAgent,
+  parseAgentPick,
+  plainAgentTitle,
+  resolveActiveAgent,
+  resolveCorpusRoot,
+  runAction,
+  watchProject,
+} from "catalyst-core";
+import { homedir } from "node:os";
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 
+import { installedAgents, loadAgentPick, saveAgentPick, type AgentTitleState } from "./agent.js";
 import { buildNodeDetail } from "./detail.js";
 import { computeGraphLayout } from "./graph.js";
 import { isProjectId, renderInlineHtml } from "./security.js";
@@ -32,6 +44,40 @@ if (shipped && !process.env.CATALYST_BUNDLED_PYZ) process.env.CATALYST_BUNDLED_P
 
 function stateFilePath(): string {
   return join(app.getPath("userData"), "projects.json");
+}
+
+/** Where the person's agent pick is kept, beside the tracked projects (electron-AGENTWINDOW-000002-UVqkd7cL). */
+function agentFilePath(): string {
+  return join(app.getPath("userData"), "agent.json");
+}
+
+/** The agents catalyst reports installed: read once, when the title first asks. */
+let installed: Promise<string[]> | undefined;
+function readInstalledAgents(): Promise<string[]> {
+  installed ??= runAction(homedir(), ["agent", "status", "--json"]).then((r) =>
+    r.ok ? installedAgents(r.output) : [],
+  );
+  return installed;
+}
+
+/**
+ * The app's one active agent (REQ-000139-UVqkd7cL): the pick, else the first tracked project's configured agent,
+ * else none. The title shows it and every Studio run uses it.
+ */
+function currentAgent(): string | null {
+  const configured = loadTrackedProjects(stateFilePath()).map((p) => defaultChatAgent(p.projectRoot));
+  return activeAgentName(resolveActiveAgent(loadAgentPick(agentFilePath()), configured));
+}
+
+async function agentTitleState(): Promise<AgentTitleState> {
+  const configured = loadTrackedProjects(stateFilePath()).map((p) => defaultChatAgent(p.projectRoot));
+  const active = currentAgent();
+  return { active, choices: agentChoices(await readInstalledAgents(), configured, active) };
+}
+
+/** The native title says the agent in plain text; the drawn title bar shows the icon and the italics. */
+function showAgentIn(win: BrowserWindow): void {
+  if (!win.isDestroyed()) win.setTitle(plainAgentTitle(currentAgent()));
 }
 
 /**
@@ -92,6 +138,9 @@ function registerIpcHandlers(win: BrowserWindow): void {
     if (added && !runtimeByProjectId.has(added.id)) {
       startWatching(added, win);
     }
+    // a first project may bring the agent the app follows
+    showAgentIn(win);
+    win.webContents.send("catalyst:agent-changed");
     return added;
   });
 
@@ -114,12 +163,24 @@ function registerIpcHandlers(win: BrowserWindow): void {
     return buildNodeDetail(runtime.model, nodeId);
   });
 
+  ipcMain.handle("catalyst:agent", (event) => (fromOwnWindow(win, event) ? agentTitleState() : null));
+
+  ipcMain.handle("catalyst:pickAgent", async (event, agent: unknown) => {
+    if (!fromOwnWindow(win, event)) return null;
+    // untrusted (B-02): No agent, or one of the choices offered
+    const pick = parseAgentPick(agent, (await agentTitleState()).choices);
+    if (pick === undefined) return null;
+    saveAgentPick(agentFilePath(), pick);
+    showAgentIn(win);
+    return agentTitleState();
+  });
+
   ipcMain.handle("catalyst:openStudio", async (event, projectId: unknown): Promise<string | null> => {
     if (!fromOwnWindow(win, event) || !isProjectId(projectId)) return "Refused.";
     const project = loadTrackedProjects(stateFilePath()).find((p) => p.id === projectId);
     if (!project) return "Unknown project.";
     try {
-      await openStudio(project.projectRoot, basename(project.projectRoot));
+      await openStudio(project.projectRoot, basename(project.projectRoot), currentAgent);
       return null;
     } catch (err) {
       return serveFailure(err);
@@ -127,10 +188,20 @@ function registerIpcHandlers(win: BrowserWindow): void {
   });
 }
 
+/** The drawn title bar's height, in pixels: the renderer's and the overlay's must agree. */
+const TITLE_BAR_HEIGHT = 34;
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
+    title: plainAgentTitle(currentAgent()),
+    // The renderer draws the title bar: "Catalyst [agent icon] *agent*" (electron-AGENTWINDOW-000002-UVqkd7cL); the
+    // window's own controls stay (traffic lights on macOS, an overlay elsewhere).
+    titleBarStyle: "hidden",
+    ...(process.platform === "darwin"
+      ? { trafficLightPosition: { x: 12, y: 10 } }
+      : { titleBarOverlay: { color: "#00000000", symbolColor: "#888888", height: TITLE_BAR_HEIGHT } }),
     webPreferences: {
       preload: join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -151,6 +222,10 @@ function createMainWindow(): BrowserWindow {
   const nonce = randomBytes(16).toString("base64");
   // the renderer inline: a data: page may not load the packaged app's file: script
   const html = renderInlineHtml(readFileSync(join(__dirname, "renderer.js"), "utf8"), nonce);
+  // keep the drawn title: a page's <title> would replace the native one
+  win.on("page-title-updated", (event) => {
+    event.preventDefault();
+  });
   void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 
   return win;

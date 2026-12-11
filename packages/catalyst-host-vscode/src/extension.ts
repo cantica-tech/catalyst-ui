@@ -1,6 +1,5 @@
 import type { ChainModel, ChainNode } from "catalyst-core";
 import type {
-  AgentBinding,
   DirectoryKind,
   KernelVersionInfo,
   RemoteModuleInfo,
@@ -8,7 +7,7 @@ import type {
   WebviewPayload,
 } from "catalyst-core";
 import {
-  defaultChatAgent,
+  DEFAULT_RELEASE_SOURCE_URL,
   describeAction,
   downloadModuleZip,
   fetchRemoteUiModules,
@@ -20,8 +19,8 @@ import {
   owningDeployment,
   runAction,
   packageUiModule,
-  parseChatAgents,
   readCatalystPointer,
+  readReleaseTags,
   readDeployedKernelVersion,
   REQUIRED_KERNEL_VERSION,
   restoreKernelVersion,
@@ -36,6 +35,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { resolveAndInvoke } from "./vscode/agent-bridge.js";
+import { ActiveAgentState } from "./vscode/active-agent.js";
 import { InstancesWebview } from "./vscode/instances-webview.js";
 import { NodeActions } from "./vscode/node-actions.js";
 import { discoverCommandCandidates, pickCommandAndArgs } from "./command-picker.js";
@@ -101,13 +101,8 @@ import {
   type ServiceState,
 } from "./provider-service.js";
 import type { PendingSync } from "./vscode/onboarding.js";
-import {
-  installOfferHidden,
-  offerToInstall,
-  offerToSyncKernels,
-  pendingSyncFor,
-  resolveChatAgentDef,
-} from "./vscode/onboarding.js";
+import { installOfferHidden, offerToInstall, pendingSyncFor } from "./vscode/onboarding.js";
+import { syncOfferMessage, upgradeOffersFor } from "./sync-offer.js";
 import {
   type Answer,
   LEGACY_IAM_PASSWORD_SECRET,
@@ -369,6 +364,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const registeredDeployments = new Map<string, RegisteredDeployment>();
 
   const agentBridgeOutputChannel = vscode.window.createOutputChannel("Catalyst");
+  // The window's one active agent (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): every agent command below
+  // takes its agent from here, so the agent the title shows is the one that runs.
+  const activeAgent = new ActiveAgentState(context.workspaceState, () =>
+    provider.getCorpusRoots().map((corpusRoot) => provider.getProjectRoot(corpusRoot) ?? corpusRoot),
+  );
+  context.subscriptions.push(activeAgent);
   const nodeActions = new NodeActions({
     getModel: (corpusRoot) => provider.getModel(corpusRoot),
     getProjectRoot: (corpusRoot) => provider.getProjectRoot(corpusRoot),
@@ -376,14 +377,9 @@ export function activate(context: vscode.ExtensionContext): void {
     run: (projectRoot, args) => runAction(projectRoot, args),
     showDetail: (corpusRoot, id) => void vscode.commands.executeCommand(SHOW_DETAIL_COMMAND, corpusRoot, id),
     viewMarkdown: (corpusRoot, id) => void vscode.commands.executeCommand(VIEW_MARKDOWN_COMMAND, corpusRoot, id),
-    runAgent: async (projectRoot, command, args) => {
-      const agent = parseChatAgents(projectRoot).at(0) ?? defaultChatAgent(projectRoot);
-      if (!agent) {
-        void vscode.window.showErrorMessage(
-          'Catalyst: no agent to run it — catalyst.toml names no "agent" and no "chatAgents".',
-        );
-        return;
-      }
+    runAgent: async (_projectRoot, command, args) => {
+      const agent = activeAgent.require();
+      if (!agent) return;
       await resolveAndInvoke(agent, `/${command}`, args, agentBridgeOutputChannel);
     },
     refresh: (corpusRoot) => {
@@ -394,7 +390,34 @@ export function activate(context: vscode.ExtensionContext): void {
       agentBridgeOutputChannel.appendLine(line);
     },
   });
-  const instancesView = new InstancesWebview(provider, nodeActions, context.extensionUri, IAM_LOGIN_COMMAND);
+  const instancesView = new InstancesWebview(provider, nodeActions, context.extensionUri, IAM_LOGIN_COMMAND, {
+    pickAgent: (agent) => activeAgent.setPick(agent),
+    upgrade: (choices) => runUpgrades(choices),
+    dismissUpgrade: async (offers, forever) => {
+      if (!forever) return;
+      for (const offer of offers) {
+        const dismissKey = upgradeDismissKeys.get(offer.key);
+        if (dismissKey) await context.workspaceState.update(dismissKey, true);
+      }
+    },
+  });
+  // The title shows the active agent; it is sent again only when it, or what can be picked, changes.
+  let shownAgent = "";
+  const showAgent = (): void => {
+    const state = { active: activeAgent.name(), choices: activeAgent.choices() };
+    const key = JSON.stringify(state);
+    if (key === shownAgent) return;
+    shownAgent = key;
+    instancesView.showAgent(state);
+  };
+  context.subscriptions.push(
+    activeAgent.onDidChange(showAgent),
+    provider.onDidChangeTreeData(() => {
+      showAgent();
+    }),
+    vscode.extensions.onDidChange(showAgent),
+  );
+  showAgent();
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(VIEW_ID, instancesView, {
       webviewOptions: { retainContextWhenHidden: true },
@@ -456,23 +479,49 @@ export function activate(context: vscode.ExtensionContext): void {
             resolveFolder(folder);
           }
         } else if (choice === labels.share) {
-          const agentDef = resolveChatAgentDef(projectRoot);
-          if (!agentDef) {
-            void vscode.window.showErrorMessage(
-              'Couldn\'t determine which agent to run — catalyst.toml names no "agent" and no "chatAgents".',
-            );
-            return;
-          }
+          const agentDef = activeAgent.require();
+          if (!agentDef) return;
           await resolveAndInvoke(agentDef, "/share", "create", agentBridgeOutputChannel);
         }
       });
   }
 
-  // The sync offers of every instance resolved together share one
-  // notification, each offered once per session — re-resolving the
-  // folders never asks again (REQ-000069-UVqkd7cL).
+  // The upgrade offers of every instance resolved together share one
+  // modal of the Instances view, each offered once per session —
+  // re-resolving the folders never asks again (REQ-000069-UVqkd7cL,
+  // REQ-000139-UVqkd7cL). The release tags are read once per session.
   const offeredSync = new Set<string>();
+  const upgradeDismissKeys = new Map<string, string>();
   let pendingSyncs: PendingSync[] = [];
+  let releaseTags: Promise<{ versions: string[]; tagsRead: boolean }> | undefined;
+  const readReleases = (): Promise<{ versions: string[]; tagsRead: boolean }> => {
+    releaseTags ??= readReleaseTags(
+      vscode.workspace.getConfiguration("catalyst").get<string>("releaseSourceUrl", "") || DEFAULT_RELEASE_SOURCE_URL,
+    ).then((read) => {
+      if (read.ok) return { versions: read.versions, tagsRead: read.versions.length > 0 };
+      agentBridgeOutputChannel.appendLine(`catalyst's release tags could not be read: ${read.reason}`);
+      return { versions: [], tagsRead: false };
+    });
+    return releaseTags;
+  };
+  async function offerUpgrades(offers: PendingSync[]): Promise<void> {
+    const { versions, tagsRead } = await readReleases();
+    const upgrades = upgradeOffersFor(offers, versions);
+    if (upgrades.length === 0) return;
+    for (const offer of offers) upgradeDismissKeys.set(offer.path, offer.dismissKey);
+    agentBridgeOutputChannel.appendLine(syncOfferMessage(offers, REQUIRED_KERNEL_VERSION));
+    instancesView.offerUpgrade({ offers: upgrades, required: REQUIRED_KERNEL_VERSION, tagsRead });
+    // The modal is drawn by the Instances view: bring it into sight.
+    if (!instancesView.visible) void vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+  }
+  /** Upgrade pressed: `/sync-framework <version>` for each deployment, through the active agent. */
+  async function runUpgrades(choices: { key: string; version: string }[]): Promise<void> {
+    const agentDef = activeAgent.require();
+    if (!agentDef) return;
+    for (const choice of choices) {
+      await resolveAndInvoke(agentDef, "/sync-framework", choice.version, agentBridgeOutputChannel);
+    }
+  }
   function queueSyncOffer(target: DeploymentTarget, corpusRoot: string): void {
     const offer = pendingSyncFor(context, target, corpusRoot);
     if (!offer || offeredSync.has(offer.dismissKey)) return;
@@ -481,7 +530,7 @@ export function activate(context: vscode.ExtensionContext): void {
       setTimeout(() => {
         const offers = pendingSyncs;
         pendingSyncs = [];
-        void offerToSyncKernels(context, offers, agentBridgeOutputChannel);
+        void offerUpgrades(offers);
       }, 0);
     }
     pendingSyncs.push(offer);
@@ -660,9 +709,15 @@ export function activate(context: vscode.ExtensionContext): void {
       const project =
         projects.length === 1 ? projects[0] : await host.pick(projects, { placeHolder: "Which project?" });
       if (!project) return;
-      await openStudio(context, project.projectRoot, project.label, (message) => {
-        agentBridgeOutputChannel.appendLine(message);
-      });
+      await openStudio(
+        context,
+        project.projectRoot,
+        project.label,
+        (message) => {
+          agentBridgeOutputChannel.appendLine(message);
+        },
+        () => activeAgent.name(),
+      );
     }),
   );
 
@@ -671,25 +726,9 @@ export function activate(context: vscode.ExtensionContext): void {
       const picked = await pickCommandAndArgs(host, discoverCommandCandidates(host));
       if (!picked) return;
 
-      const projectRoot = picked.folder.path;
-      const chatAgents = parseChatAgents(projectRoot);
-      let agentDef: AgentBinding | null = chatAgents.at(0) ?? null;
-      if (chatAgents.length > 1) {
-        const pick = await vscode.window.showQuickPick(
-          chatAgents.map((a) => ({ label: a.name, description: a.binding, a })),
-          { placeHolder: "Which configured agent?" },
-        );
-        if (!pick) return;
-        agentDef = pick.a;
-      }
-      agentDef ??= defaultChatAgent(projectRoot);
-
-      if (!agentDef) {
-        void vscode.window.showErrorMessage(
-          'Couldn\'t determine which agent to chat with — catalyst.toml names no "agent" and no "chatAgents".',
-        );
-        return;
-      }
+      // The active agent, never another (vscode-AGENT-000002-UVqkd7cL): the title is where it is picked.
+      const agentDef = activeAgent.require();
+      if (!agentDef) return;
 
       await resolveAndInvoke(agentDef, `/${picked.cmd.name}`, picked.args, agentBridgeOutputChannel);
     }),
@@ -756,13 +795,8 @@ export function activate(context: vscode.ExtensionContext): void {
         }
       }
 
-      const agentDef = resolveChatAgentDef(projectRoot);
-      if (!agentDef) {
-        void vscode.window.showErrorMessage(
-          'Couldn\'t determine which agent to chat with — catalyst.toml names no "agent" and no "chatAgents".',
-        );
-        return;
-      }
+      const agentDef = activeAgent.require();
+      if (!agentDef) return;
 
       await resolveAndInvoke(agentDef, "/share", `create ${gitInfo}`, agentBridgeOutputChannel);
     }),

@@ -591,10 +591,15 @@ export interface AgentRun {
 /** A catalyst command name, as §4 names it: never an option or a path. */
 export const COMMAND_NAME = /^[a-z][a-z0-9-]*$/;
 
+/** An agent's id, as `catalyst agent status` names it: never an option or a path. */
+const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
 /**
  * Run `catalyst agent run --json <command> <arguments>` from `project` and
  * call `onEvent` with each event as it arrives. The arguments are one
  * string, as typed after the slash command; catalyst joins its words again.
+ * With `agent`, the run uses that agent (`--agent`, REQ-000139-UVqkd7cL: the
+ * host's active agent), not the one `catalyst open --agent` recorded.
  */
 export function startAgentRun(
   project: string,
@@ -602,11 +607,14 @@ export function startAgentRun(
   args: string,
   onEvent: (event: RunEvent) => void,
   catalyst = catalystCommand(),
+  agent?: string,
 ): AgentRun {
   if (!COMMAND_NAME.test(command)) throw new Error(`not a catalyst command: ${command}`);
+  if (agent !== undefined && !AGENT_ID.test(agent)) throw new Error(`not an agent: ${agent}`);
   const [cmd, ...pre] = catalyst;
   const words = args.split(/\s+/).filter(Boolean);
-  const child = spawn(cmd, [...pre, "agent", "run", "--json", command, ...words], {
+  const chosen = agent === undefined ? [] : ["--agent", agent];
+  const child = spawn(cmd, [...pre, "agent", "run", "--json", ...chosen, command, ...words], {
     cwd: project,
     stdio: ["ignore", "pipe", "pipe"],
   });

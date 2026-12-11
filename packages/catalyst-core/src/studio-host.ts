@@ -40,12 +40,22 @@ export const BATCH_LIMIT = 50;
 export interface RunDeps {
   /** Asks the person, in the host's own dialog; true only on an explicit yes. */
   confirm: (question: string) => Promise<boolean>;
-  start: (command: string, args: string, onEvent: (event: RunEvent) => void) => AgentRun;
+  /** Starts a run; `agent`, when given, is the agent it must run with (REQ-000139-UVqkd7cL). */
+  start: (command: string, args: string, onEvent: (event: RunEvent) => void, agent?: string) => AgentRun;
   post: (message: HostMessage) => void;
   /** Runs `catalyst <args>` from the project (studio-SHELL-000016); absent: the host offers no action. */
   act?: (args: string[]) => Promise<ActionResult>;
+  /** The agent named to the person; `activeAgent`, when given, replaces it. */
   agent?: string;
+  /**
+   * The host's active agent at the moment of each run (REQ-000139-UVqkd7cL; vscode-AGENT-000002-UVqkd7cL,
+   * electron-AGENTWINDOW-000002-UVqkd7cL): the run is started with it, and refused while it is `null`.
+   */
+  activeAgent?: () => string | null;
 }
+
+/** Why a run is refused while the host has no active agent. */
+export const NO_AGENT_REASON = "No agent is selected: pick one from the Catalyst title, then run it again.";
 
 /**
  * The host's side of the console: one per panel. Each run is confirmed by
@@ -55,6 +65,12 @@ export class StudioRuns {
   private readonly runs = new Map<string, AgentRun>();
 
   constructor(private readonly deps: RunDeps) {}
+
+  /** The agent to name and run with: the host's active one when it gives one, else the fixed `agent`. */
+  private agentName(): string | undefined {
+    if (this.deps.activeAgent) return this.deps.activeAgent() ?? undefined;
+    return this.deps.agent;
+  }
 
   async handle(message: unknown): Promise<void> {
     if (!message || typeof message !== "object") return;
@@ -67,7 +83,7 @@ export class StudioRuns {
         runs: true,
         actions: this.deps.act !== undefined,
         tries: this.deps.act !== undefined,
-        ...(this.deps.agent ? { agent: this.deps.agent } : {}),
+        ...(this.agentName() ? { agent: this.agentName() } : {}),
       });
       return;
     }
@@ -92,14 +108,36 @@ export class StudioRuns {
     const command = m.command;
     const args = typeof m.arguments === "string" ? m.arguments.trim() : "";
     if (!COMMAND_NAME.test(command) || this.runs.has(id)) return;
-    const asked = `Run /${command}${args ? ` ${args}` : ""} with ${this.deps.agent ?? "your agent"}? It works in this project under your agent's own settings, and uses tokens.`;
+    const agent = this.agentName();
+    if (this.deps.activeAgent && agent === undefined) {
+      this.deps.post({
+        catalyst: "host",
+        type: "run-event",
+        id,
+        event: {
+          event: "end",
+          ok: false,
+          turns: 0,
+          usage: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+          cost_usd: null,
+          duration_ms: null,
+          denied: [],
+          result: NO_AGENT_REASON,
+        },
+      });
+      return;
+    }
+    const asked = `Run /${command}${args ? ` ${args}` : ""} with ${agent ?? "your agent"}? It works in this project under your agent's own settings, and uses tokens.`;
     if (!(await this.deps.confirm(asked))) {
       this.deps.post({ catalyst: "host", type: "run-declined", id });
       return;
     }
-    const run = this.deps.start(command, args, (event) => {
+    const onEvent = (event: RunEvent) => {
       this.deps.post({ catalyst: "host", type: "run-event", id, event });
-    });
+    };
+    const run = this.deps.activeAgent
+      ? this.deps.start(command, args, onEvent, agent)
+      : this.deps.start(command, args, onEvent);
     this.runs.set(id, run);
     void run.done.finally(() => this.runs.delete(id));
   }

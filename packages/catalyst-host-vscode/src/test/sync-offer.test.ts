@@ -1,6 +1,6 @@
 import * as assert from "assert";
 
-import { syncOfferMessage } from "../sync-offer.js";
+import { syncOfferMessage, upgradeOffersFor } from "../sync-offer.js";
 
 describe("the sync offers share one notification (REQ-000069-UVqkd7cL)", () => {
   it("reads as before for one instance", () => {
@@ -25,6 +25,28 @@ describe("the sync offers share one notification (REQ-000069-UVqkd7cL)", () => {
         "0.54.0",
       ),
       '2 catalyst instances can sync: "a" (0.100.0 → 0.117.0), "b" (0.50.0 → 0.117.0). "b" is below the 0.54.0 this extension requires — some entities may not parse correctly.',
+    );
+  });
+});
+
+describe("the upgrade modal's offers (REQ-000139-UVqkd7cL)", () => {
+  const pending = [
+    { path: "/p/a", name: "a", deployed: "0.132.0", target: "0.134.0", belowRequired: false },
+    { path: "/p/b", name: "b", deployed: "0.50.0", target: "0.134.0", belowRequired: true },
+    { path: "/p/c", name: "c", deployed: "0.134.0", target: "0.134.0", belowRequired: false },
+  ];
+
+  it("lists each deployment's versions, newest first, never above the verified one", () => {
+    assert.deepStrictEqual(upgradeOffersFor(pending, ["0.133.0", "0.134.0", "0.135.0", "0.40.0"], "0.134.0"), [
+      { key: "/p/a", name: "a", deployed: "0.132.0", versions: ["0.134.0", "0.133.0"], belowRequired: false },
+      { key: "/p/b", name: "b", deployed: "0.50.0", versions: ["0.134.0", "0.133.0"], belowRequired: true },
+    ]);
+  });
+
+  it("offers the verified version alone when the tags could not be read", () => {
+    assert.deepStrictEqual(
+      upgradeOffersFor(pending.slice(0, 1), [], "0.134.0").map((o) => o.versions),
+      [["0.134.0"]],
     );
   });
 });
