@@ -5,7 +5,6 @@ import { basename, join } from "node:path";
 import type { ChainModel } from "catalyst-core";
 import {
   activeAgentName,
-  agentChoices,
   defaultChatAgent,
   parseAgentPick,
   plainAgentTitle,
@@ -17,7 +16,7 @@ import {
 import { homedir } from "node:os";
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 
-import { installedAgents, loadAgentPick, saveAgentPick, type AgentTitleState } from "./agent.js";
+import { detectedAgents, loadAgentPick, saveAgentPick, type AgentTitleState } from "./agent.js";
 import { buildNodeDetail } from "./detail.js";
 import { computeGraphLayout } from "./graph.js";
 import { isProjectId, renderInlineHtml } from "./security.js";
@@ -51,28 +50,33 @@ function agentFilePath(): string {
   return join(app.getPath("userData"), "agent.json");
 }
 
-/** The agents catalyst reports installed: read once, when the title first asks. */
-let installed: Promise<string[]> | undefined;
-function readInstalledAgents(): Promise<string[]> {
-  installed ??= runAction(homedir(), ["agent", "status", "--json"]).then((r) =>
-    r.ok ? installedAgents(r.output) : [],
-  );
-  return installed;
+/** The agents catalyst reports on this machine (REQ-000141-UVqkd7cL): read when the title first asks, and again
+ * whenever the Settings panel opens; `known` holds the last read for the synchronous `currentAgent`. */
+let detection: Promise<ReturnType<typeof detectedAgents>> | undefined;
+let known: ReturnType<typeof detectedAgents> | undefined;
+function readDetectedAgents(again = false): Promise<ReturnType<typeof detectedAgents>> {
+  if (again || !detection) {
+    detection = runAction(homedir(), ["agent", "status", "--json"]).then((r) => {
+      known = detectedAgents(r.ok ? r.output : "");
+      return known;
+    });
+  }
+  return detection;
 }
 
 /**
- * The app's one active agent (REQ-000139-UVqkd7cL): the pick, else the first tracked project's configured agent,
- * else none. The title shows it and every Studio run uses it.
+ * The app's one active agent (REQ-000139-UVqkd7cL, REQ-000141-UVqkd7cL): the pick, else the first tracked project's
+ * configured agent, else none — only ever one `catalyst agent run` can drive here, once catalyst has said which. The
+ * title shows it and every Studio run uses it.
  */
 function currentAgent(): string | null {
   const configured = loadTrackedProjects(stateFilePath()).map((p) => defaultChatAgent(p.projectRoot));
-  return activeAgentName(resolveActiveAgent(loadAgentPick(agentFilePath()), configured));
+  return activeAgentName(resolveActiveAgent(loadAgentPick(agentFilePath()), configured, known?.runnable));
 }
 
-async function agentTitleState(): Promise<AgentTitleState> {
-  const configured = loadTrackedProjects(stateFilePath()).map((p) => defaultChatAgent(p.projectRoot));
-  const active = currentAgent();
-  return { active, choices: agentChoices(await readInstalledAgents(), configured, active) };
+async function agentTitleState(again = false): Promise<AgentTitleState> {
+  const { detected, runnable } = await readDetectedAgents(again);
+  return { active: currentAgent(), choices: runnable, detected };
 }
 
 /** The native title says the agent in plain text; the drawn title bar shows the icon and the italics. */
@@ -163,7 +167,9 @@ function registerIpcHandlers(win: BrowserWindow): void {
     return buildNodeDetail(runtime.model, nodeId);
   });
 
-  ipcMain.handle("catalyst:agent", (event) => (fromOwnWindow(win, event) ? agentTitleState() : null));
+  ipcMain.handle("catalyst:agent", (event, again: unknown) =>
+    fromOwnWindow(win, event) ? agentTitleState(again === true) : null,
+  );
 
   ipcMain.handle("catalyst:pickAgent", async (event, agent: unknown) => {
     if (!fromOwnWindow(win, event)) return null;

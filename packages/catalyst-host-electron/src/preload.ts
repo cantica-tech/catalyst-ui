@@ -26,7 +26,7 @@ const api = {
     return () => ipcRenderer.removeListener("catalyst:project-update", handler);
   },
   /** The active agent and what can be picked (electron-AGENTWINDOW-000002-UVqkd7cL); null: refused. */
-  getAgent: (): Promise<AgentTitleState | null> => ipcRenderer.invoke("catalyst:agent"),
+  getAgent: (again = false): Promise<AgentTitleState | null> => ipcRenderer.invoke("catalyst:agent", again),
   /** Pick an agent (a name of the choices) or none (null); the new state, or null when refused. */
   pickAgent: (agent: string | null): Promise<AgentTitleState | null> => ipcRenderer.invoke("catalyst:pickAgent", agent),
   /** Called when the agent the app follows may have changed (a project added). */

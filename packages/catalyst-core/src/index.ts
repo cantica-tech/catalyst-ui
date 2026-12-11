@@ -1,5 +1,5 @@
 /** This package's version; equals package.json and the repository's version.txt (tested). */
-export const VERSION = "0.92.0";
+export const VERSION = "0.93.0";
 
 export {
   KERNEL_VERSION_FLOOR,
@@ -158,6 +158,17 @@ export {
   upgradeVersions,
   type ReleaseTags,
 } from "./kernel-releases.js";
+export {
+  catalystAgentId,
+  detectAgents,
+  foundInLabel,
+  interactiveAgentArgs,
+  parseAgentStatus,
+  renderRunEvent,
+  runnableAgentIds,
+  whyNotRunnable,
+  type AgentCandidate,
+} from "./agent-detect.js";
 export {
   activeAgentName,
   agentChoices,

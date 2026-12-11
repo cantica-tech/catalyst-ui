@@ -1,33 +1,44 @@
-import { AGENT_PRESETS, type AgentPick } from "catalyst-core";
+import { whyNotRunnable, type ActiveAgent, type AgentCandidate, type AgentPick } from "catalyst-core";
 
 /**
- * Pure pieces of the extension's active agent (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL), kept out of the
- * VS Code-bound state so they can be tested without VS Code.
+ * Pure pieces of the extension's active agent (REQ-000139-UVqkd7cL, REQ-000141-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL),
+ * kept out of the VS Code-bound state so they can be tested without VS Code.
  */
 
-/** The workspace-state key of the person's pick: `{ pick: name | null }`, absent while nothing was picked. */
-export const ACTIVE_AGENT_KEY = "catalyst.activeAgent";
+/** The setting that holds the pick, under `catalyst.`: an agent id, `none` for No agent, empty to follow the projects. */
+export const AGENT_SETTING = "agent";
+
+/** The setting's value for "No agent". */
+export const NO_AGENT_SETTING = "none";
+
+/** The command that picks the agent in a quick pick. */
+export const SELECT_AGENT_COMMAND = "catalyst.selectAgent";
+
+/** The pick as the setting holds it: `undefined` (empty or not a string: follow the projects), `null` (`none`), a name. */
+export function readAgentSetting(value: unknown): AgentPick {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return undefined;
+  return trimmed === NO_AGENT_SETTING ? null : trimmed;
+}
+
+/** The setting's value for a pick: `none` for No agent. */
+export function agentSettingValue(pick: string | null): string {
+  return pick ?? NO_AGENT_SETTING;
+}
+
+/** Where the person picks the agent, named in every refusal. */
+const WHERE_TO_PICK = "pick one in Settings (catalyst.agent), with Catalyst: Select Agent, or from the Catalyst title";
 
 /**
- * The preset agents whose chat extension is installed here, by the extension ids found: each name once, an alias
- * (`claude`, the same extension as `claude-code`) dropped when its canonical name is listed.
+ * What a call refused for want of a runnable agent says (REQ-000141-UVqkd7cL): none picked, or the one in effect cannot
+ * be run by `catalyst agent run` here, and why.
  */
-export function installedPresetAgents(extensionIds: readonly string[]): string[] {
-  const installed = new Set(extensionIds.map((id) => id.toLowerCase()));
-  const names = Object.entries(AGENT_PRESETS)
-    .filter(([, preset]) => installed.has(preset.extensionId.toLowerCase()))
-    .map(([name]) => name);
-  return names.filter((name) => !(name === "claude" && names.includes("claude-code")));
+export function noAgentMessage(active: ActiveAgent, detected: readonly AgentCandidate[]): string {
+  if (active.kind === "none" && active.source === "not-runnable") {
+    const found = detected.find((a) => a.id === active.name);
+    const why = found ? whyNotRunnable(found) : "catalyst did not report it on this machine";
+    return `Catalyst: the agent "${active.name}" cannot run catalyst's calls here (${why ?? "unknown"}) — ${WHERE_TO_PICK}.`;
+  }
+  return `Catalyst: no agent is selected — ${WHERE_TO_PICK}.`;
 }
-
-/** The pick as stored: `undefined` when nothing was picked or what is stored is not a pick. */
-export function readAgentPick(stored: unknown): AgentPick {
-  if (typeof stored !== "object" || stored === null || !("pick" in stored)) return undefined;
-  const { pick } = stored;
-  if (pick === null) return null;
-  return typeof pick === "string" && pick.length > 0 ? pick : undefined;
-}
-
-/** What a run refused for want of an agent says. */
-export const NO_ACTIVE_AGENT_MESSAGE =
-  "Catalyst: no agent is selected — pick one from the Catalyst title (the agent icon above the Instances view).";

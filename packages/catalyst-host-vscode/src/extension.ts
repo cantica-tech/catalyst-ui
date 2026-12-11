@@ -7,6 +7,7 @@ import type {
   WebviewPayload,
 } from "catalyst-core";
 import {
+  catalystCommand,
   DEFAULT_RELEASE_SOURCE_URL,
   describeAction,
   downloadModuleZip,
@@ -25,6 +26,7 @@ import {
   REQUIRED_KERNEL_VERSION,
   restoreKernelVersion,
   saveModuleLocally,
+  startAgentRun,
   suggestCriterionBranch,
   UiModuleManager,
   VERIFIED_KERNEL_VERSION,
@@ -34,7 +36,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { resolveAndInvoke } from "./vscode/agent-bridge.js";
+import { runAgentCall, type AgentCallDeps } from "./agent-runner.js";
+import { SELECT_AGENT_COMMAND } from "./agent-state.js";
+import { pickAgentInQuickPick } from "./vscode/select-agent.js";
 import { ActiveAgentState } from "./vscode/active-agent.js";
 import { InstancesWebview } from "./vscode/instances-webview.js";
 import { NodeActions } from "./vscode/node-actions.js";
@@ -370,10 +374,41 @@ export function activate(context: vscode.ExtensionContext): void {
   const agentBridgeOutputChannel = vscode.window.createOutputChannel("Catalyst");
   // The window's one active agent (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): every agent command below
   // takes its agent from here, so the agent the title shows is the one that runs.
-  const activeAgent = new ActiveAgentState(context.workspaceState, () =>
+  const activeAgent = new ActiveAgentState(() =>
     provider.getCorpusRoots().map((corpusRoot) => provider.getProjectRoot(corpusRoot) ?? corpusRoot),
   );
   context.subscriptions.push(activeAgent);
+  // Every agent call runs headless with the active agent (REQ-000141-UVqkd7cL): `catalyst agent run`, never VS Code's
+  // Chat view or a language model — a migration above all.
+  const agentCalls: AgentCallDeps = {
+    agent: () => activeAgent.require(),
+    trusted: () => vscode.workspace.isTrusted,
+    start: (project, command, args, onEvent, agent) =>
+      startAgentRun(project, command, args, onEvent, catalystCommand(), agent),
+    progress: (title, work) =>
+      Promise.resolve(
+        vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title, cancellable: true },
+          (_progress, token) =>
+            work((cancel) => {
+              token.onCancellationRequested(cancel);
+            }),
+        ),
+      ),
+    log: (line) => {
+      agentBridgeOutputChannel.appendLine(line);
+    },
+    notify: (level, message) => {
+      if (level === "error") {
+        void vscode.window.showErrorMessage(message, "Show Output").then((c) => {
+          if (c) agentBridgeOutputChannel.show(true);
+        });
+      } else void vscode.window.showInformationMessage(message);
+    },
+  };
+  context.subscriptions.push(
+    vscode.commands.registerCommand(SELECT_AGENT_COMMAND, () => pickAgentInQuickPick(activeAgent)),
+  );
   const nodeActions = new NodeActions({
     getModel: (corpusRoot) => provider.getModel(corpusRoot),
     getProjectRoot: (corpusRoot) => provider.getProjectRoot(corpusRoot),
@@ -381,10 +416,8 @@ export function activate(context: vscode.ExtensionContext): void {
     run: (projectRoot, args) => runAction(projectRoot, args),
     showDetail: (corpusRoot, id) => void vscode.commands.executeCommand(SHOW_DETAIL_COMMAND, corpusRoot, id),
     viewMarkdown: (corpusRoot, id) => void vscode.commands.executeCommand(VIEW_MARKDOWN_COMMAND, corpusRoot, id),
-    runAgent: async (_projectRoot, command, args) => {
-      const agent = activeAgent.require();
-      if (!agent) return;
-      await resolveAndInvoke(agent, `/${command}`, args, agentBridgeOutputChannel);
+    runAgent: async (projectRoot, command, args) => {
+      await runAgentCall(agentCalls, projectRoot, command, args);
     },
     refresh: (corpusRoot) => {
       registeredDeployments.get(corpusRoot)?.handle.refresh();
@@ -483,9 +516,7 @@ export function activate(context: vscode.ExtensionContext): void {
             resolveFolder(folder);
           }
         } else if (choice === labels.share) {
-          const agentDef = activeAgent.require();
-          if (!agentDef) return;
-          await resolveAndInvoke(agentDef, "/share", "create", agentBridgeOutputChannel);
+          await runAgentCall(agentCalls, projectRoot, "share", "create");
         }
       });
   }
@@ -518,12 +549,14 @@ export function activate(context: vscode.ExtensionContext): void {
     // The modal is drawn by the Instances view: bring it into sight.
     if (!instancesView.visible) void vscode.commands.executeCommand(`${VIEW_ID}.focus`);
   }
-  /** Upgrade pressed: `/sync-framework <version>` for each deployment, through the active agent. */
+  /**
+   * Upgrade pressed: `/sync-framework <version>` in each deployment's root, run headless by the active agent's command
+   * line (`catalyst agent run`), never in a VS Code chat (REQ-000141-UVqkd7cL); a failed one stops the rest.
+   */
   async function runUpgrades(choices: { key: string; version: string }[]): Promise<void> {
-    const agentDef = activeAgent.require();
-    if (!agentDef) return;
     for (const choice of choices) {
-      await resolveAndInvoke(agentDef, "/sync-framework", choice.version, agentBridgeOutputChannel);
+      const end = await runAgentCall(agentCalls, choice.key, "sync-framework", choice.version);
+      if (!end?.ok) return;
     }
   }
   function queueSyncOffer(target: DeploymentTarget, corpusRoot: string): void {
@@ -730,11 +763,8 @@ export function activate(context: vscode.ExtensionContext): void {
       const picked = await pickCommandAndArgs(host, discoverCommandCandidates(host));
       if (!picked) return;
 
-      // The active agent, never another (vscode-AGENT-000002-UVqkd7cL): the title is where it is picked.
-      const agentDef = activeAgent.require();
-      if (!agentDef) return;
-
-      await resolveAndInvoke(agentDef, `/${picked.cmd.name}`, picked.args, agentBridgeOutputChannel);
+      // The active agent, never another, headless (vscode-AGENT-000002-UVqkd7cL, REQ-000141-UVqkd7cL).
+      await runAgentCall(agentCalls, picked.folder.path, picked.cmd.name, picked.args);
     }),
   );
 
@@ -799,10 +829,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }
       }
 
-      const agentDef = activeAgent.require();
-      if (!agentDef) return;
-
-      await resolveAndInvoke(agentDef, "/share", `create ${gitInfo}`, agentBridgeOutputChannel);
+      await runAgentCall(agentCalls, projectRoot, "share", `create ${gitInfo}`);
     }),
   );
 
@@ -918,7 +945,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(SET_UP_FOLDER_COMMAND, async (folderUri: string) => {
       const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === folderUri);
-      if (folder && (await offerToInstall(context, folder))) {
+      if (folder && (await offerToInstall(context, folder, activeAgent))) {
         teardownFolder(folder);
         resolveFolder(folder);
       }

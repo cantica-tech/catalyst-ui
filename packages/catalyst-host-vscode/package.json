@@ -2,7 +2,7 @@
   "name": "catalyst-host-vscode",
   "displayName": "Catalyst Studio — rules, journal and traceability for AI-assisted development",
   "description": "Catalyst Studio for catalyst-governed projects: the chain of rules, requirements and work, what waits for a decision, the journal with every change's diff, boards, traceability, and commands run with your agent after you confirm.",
-  "version": "0.92.0",
+  "version": "0.93.0",
   "private": true,
   "license": "Apache-2.0",
   "publisher": "CanticaTech",
@@ -248,6 +248,10 @@
         "command": "catalyst.node.actions",
         "title": "Catalyst Actions…",
         "category": "Catalyst"
+      },
+      {
+        "command": "catalyst.selectAgent",
+        "title": "Catalyst: Select Agent"
       }
     ],
     "menus": {
@@ -444,6 +448,12 @@
             "type": "boolean",
             "default": true,
             "description": "Select in the chain inspector the entity a detail panel shows — when it is opened from a link, or brought to the front. Only while the chain inspector is visible; it never opens the sidebar."
+          },
+          "catalyst.agent": {
+            "type": "string",
+            "default": "",
+            "scope": "application",
+            "markdownDescription": "The agent every catalyst call runs with, headless, from its command line (`catalyst agent run --agent`): never VS Code's Chat view. An agent id `catalyst agent status` reports runnable here (`claude-code`, `copilot`, `gemini`, …), `none` for no agent, or empty to follow the first project's `catalyst.toml`. [Select Agent](command:catalyst.selectAgent) lists the agents detected on this machine and in VS Code."
           }
         },
         "order": 0

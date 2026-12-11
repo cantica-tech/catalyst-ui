@@ -5,19 +5,20 @@ import { join } from "node:path";
 import { plainAgentTitle } from "catalyst-core";
 import { describe, expect, it } from "vitest";
 
-import { installedAgents, loadAgentPick, saveAgentPick } from "./agent.js";
+import { detectedAgents, loadAgentPick, saveAgentPick } from "./agent.js";
 
 describe("the desktop app's active agent (electron-AGENTWINDOW-000002-UVqkd7cL, REQ-000139-UVqkd7cL)", () => {
-  it("offers the agents catalyst agent status reports installed", () => {
+  it("offers only the agents catalyst agent run can drive here (REQ-000141-UVqkd7cL, TEST-000110-UVqkd7cL)", () => {
     const status = JSON.stringify([
-      { agent: "claude-code", installed: true, parts: {} },
-      { agent: "cursor", installed: false, parts: {} },
-      { agent: "codex", installed: true, parts: {} },
+      { agent: "claude-code", installed: true, parts: {}, binary: "claude", runnable: true },
+      { agent: "gemini", installed: true, parts: {}, binary: "gemini", runnable: false },
+      { agent: "codex", installed: true, parts: {}, binary: null, runnable: false },
       { installed: true },
     ]);
-    expect(installedAgents(status)).toEqual(["claude-code", "codex"]);
-    expect(installedAgents("catalyst: no such command")).toEqual([]);
-    expect(installedAgents("{}")).toEqual([]);
+    const { detected, runnable } = detectedAgents(status);
+    expect(runnable).toEqual(["claude-code"]);
+    expect(detected.map((a) => a.id)).toEqual(["claude-code", "gemini", "codex"]);
+    expect(detectedAgents("catalyst: no such command")).toEqual({ detected: [], runnable: [] });
   });
 
   it("keeps the pick across restarts: a name, No agent, or none kept", () => {
