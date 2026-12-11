@@ -209,7 +209,8 @@ export function UpgradeModal({
           ) : (
             <>
               <AgentIcon size={14} crossed />
-              No agent is selected: pick one from the Catalyst title to upgrade.
+              No agent is selected: pick one with Catalyst: Select Agent, the catalyst.agent setting or the agent icon
+              in the Instances title, to upgrade.
             </>
           )}
         </p>

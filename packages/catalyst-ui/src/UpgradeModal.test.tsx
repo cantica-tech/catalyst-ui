@@ -83,6 +83,7 @@ describe("UpgradeModal (vscode-ONBOARDING-000002-UVqkd7cL, REQ-000139-UVqkd7cL)"
     const { onUpgrade } = render(null);
     expect(button("Upgrade").disabled).toBe(true);
     expect(container.textContent).toContain("No agent is selected");
+    expect(container.textContent).toContain("Catalyst: Select Agent"); // BUG-000054-UVqkd7cL
     expect(container.querySelector(".agent svg")?.getAttribute("data-crossed")).toBe("true");
     act(() => {
       button("Upgrade").click();

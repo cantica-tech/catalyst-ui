@@ -374,9 +374,18 @@ export function activate(context: vscode.ExtensionContext): void {
   const agentBridgeOutputChannel = vscode.window.createOutputChannel("Catalyst");
   // The window's one active agent (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): every agent command below
   // takes its agent from here, so the agent the title shows is the one that runs.
-  const activeAgent = new ActiveAgentState(() =>
-    provider.getCorpusRoots().map((corpusRoot) => provider.getProjectRoot(corpusRoot) ?? corpusRoot),
-  );
+  // Every deployment of a workspace folder, nested ones included, by the kernel's scope rule (REQ-000015-UVqkd7cL):
+  // folder -> its corpus roots, and each corpus root's project directory and display name. Declared before the active
+  // agent, which reads them (BUG-000054-UVqkd7cL).
+  const folderDeployments = new Map<string, string[]>();
+  const deploymentTargets = new Map<string, DeploymentTarget>();
+  // The deployments it follows: those loaded in the tree, in its order, then those resolved but not loaded yet — the
+  // upgrade is offered as soon as one is resolved, and must name its agent from the start (BUG-000054-UVqkd7cL).
+  const activeAgent = new ActiveAgentState(() => {
+    const loaded = provider.getCorpusRoots().map((corpusRoot) => provider.getProjectRoot(corpusRoot) ?? corpusRoot);
+    const resolved = [...deploymentTargets.values()].map((target) => target.path);
+    return [...new Set([...loaded, ...resolved])];
+  });
   context.subscriptions.push(activeAgent);
   // Every agent call runs headless with the active agent (REQ-000141-UVqkd7cL): `catalyst agent run`, never VS Code's
   // Chat view or a language model — a migration above all.
@@ -466,12 +475,6 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   context.subscriptions.push(agentBridgeOutputChannel);
 
-  // Every deployment of a workspace folder, nested ones included, by the
-  // kernel's scope rule (REQ-000015-UVqkd7cL): folder -> its corpus roots,
-  // and each corpus root's project directory and display name.
-  const folderDeployments = new Map<string, string[]>();
-  const deploymentTargets = new Map<string, DeploymentTarget>();
-
   const ignoredFoldersFor = (folder: vscode.WorkspaceFolder): string[] =>
     vscode.workspace.getConfiguration("catalyst", folder.uri).get<string[]>(IGNORED_FOLDERS_SETTING, []);
 
@@ -544,6 +547,10 @@ export function activate(context: vscode.ExtensionContext): void {
     const upgrades = upgradeOffersFor(offers, versions);
     if (upgrades.length === 0) return;
     for (const offer of offers) upgradeDismissKeys.set(offer.path, offer.dismissKey);
+    // The modal names the agent that will run the upgrade: offered only once the agents here are read, and with the
+    // agent worked out now, the deployments resolved — never a "no agent" sent before either (BUG-000054-UVqkd7cL).
+    await activeAgent.ready();
+    showAgent();
     agentBridgeOutputChannel.appendLine(syncOfferMessage(offers, REQUIRED_KERNEL_VERSION));
     instancesView.offerUpgrade({ offers: upgrades, required: REQUIRED_KERNEL_VERSION, tagsRead });
     // The modal is drawn by the Instances view: bring it into sight.
