@@ -185,7 +185,13 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .catalyst-title-bar { -webkit-app-region: drag; user-select: none; background: #ffffff; --catalyst-title-background: #ffffff; }
 .catalyst-title-bar button, .catalyst-context-menu, .catalyst-upgrade-modal-backdrop { -webkit-app-region: no-drag; }
 .catalyst-upgrade-modal-backdrop { user-select: text; }
-${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}${AGENT_SETTINGS_STYLES}`;
+${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}${AGENT_SETTINGS_STYLES}
+/* the desktop app's own light theme for its dialogs, the window being white (BUG-000053-UVqkd7cL) */
+.catalyst-upgrade-modal-backdrop { background: rgba(0, 0, 0, 0.25); }
+.catalyst-upgrade-modal { background: #ffffff; color: #1f1f1f; border-color: #d0d0d0; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); --catalyst-title-background: #ffffff; }
+.catalyst-upgrade-modal button { background: #e8e8e8; color: #1f1f1f; border-color: #c8c8c8; }
+.catalyst-upgrade-modal button.primary { background: #0066b8; color: #ffffff; border-color: #0066b8; }
+.catalyst-upgrade-modal .warning { color: #9a6700; }`;
 document.head.appendChild(style);
 
 const container = document.getElementById("root");
