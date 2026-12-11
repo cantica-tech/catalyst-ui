@@ -36,7 +36,7 @@ export function AgentIcon({ size = 16, crossed = false }: AgentIconProps) {
             y1="4"
             x2="4"
             y2="60"
-            stroke="var(--catalyst-title-background, var(--vscode-sideBar-background, #1e1e1e))"
+            stroke="var(--catalyst-title-background, var(--vscode-sideBar-background, Canvas))"
             strokeWidth="10"
             strokeLinecap="round"
           />

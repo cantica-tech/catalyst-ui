@@ -142,7 +142,8 @@ function App() {
 const style = document.createElement("style");
 style.textContent = `
 body { margin: 0; font-family: system-ui, sans-serif; }
-.catalyst-title-bar { -webkit-app-region: drag; user-select: none; }
+/* the bar's own background: the crossed icon's halo takes it, so the cross reads cleanly */
+.catalyst-title-bar { -webkit-app-region: drag; user-select: none; background: #ffffff; --catalyst-title-background: #ffffff; }
 .catalyst-title-bar button, .catalyst-context-menu { -webkit-app-region: no-drag; }
 ${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}`;
 document.head.appendChild(style);

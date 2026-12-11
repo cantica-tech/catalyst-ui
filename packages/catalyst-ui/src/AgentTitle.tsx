@@ -34,7 +34,6 @@ export const AGENT_TITLE_STYLES = `
   font-size: 12px;
   font-weight: 600;
   color: var(--vscode-sideBarTitle-foreground, var(--vscode-foreground, inherit));
-  --catalyst-title-background: var(--vscode-sideBar-background, #1e1e1e);
 }
 .${AGENT_TITLE_CLASS} button {
   display: inline-flex;
