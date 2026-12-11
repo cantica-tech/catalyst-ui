@@ -45,7 +45,7 @@ describe("AgentSettings (REQ-000141-UVqkd7cL, TEST-000110-UVqkd7cL)", () => {
     expect(radio("codex").disabled).toBe(true);
     const text = container.textContent;
     expect(text).toContain("this machine, VS Code");
-    expect(text).toContain("`gemini` is not on PATH");
+    expect(text).toContain("gemini is not on PATH");
     expect(text).toContain("no command line catalyst can run");
     expect(radio("").checked).toBe(false);
   });

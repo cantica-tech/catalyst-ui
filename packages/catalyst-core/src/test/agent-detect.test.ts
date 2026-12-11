@@ -26,7 +26,7 @@ describe("agent detection (REQ-000141-UVqkd7cL, TEST-000108-UVqkd7cL)", () => {
     expect(agents.map((a) => [a.id, whyNotRunnable(a)])).toEqual([
       ["claude-code", null],
       ["copilot", null],
-      ["gemini", "`gemini` is not on PATH"],
+      ["gemini", "gemini is not on PATH"],
       ["codex", "no command line catalyst can run"],
       ["vscode", "no command line catalyst can run"],
     ]);
