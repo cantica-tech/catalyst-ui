@@ -10,7 +10,7 @@ import { UpgradeModal, UPGRADE_MODAL_STYLES } from "./UpgradeModal.js";
 /**
  * The Instances view's webview (REQ-000125-UVqkd7cL): the tree the host sends, catalyst's own context menu at the row
  * right-clicked, and the person's open rows kept in the view's saved state across reloads. Above it, the title
- * "Catalyst [agent icon] *agent*" with its picker; over it, the upgrade modal when the host offers one
+ * "[agent icon] *agent*" with its picker; over it, the upgrade modal when the host offers one
  * (REQ-000139-UVqkd7cL).
  */
 declare function acquireVsCodeApi(): {

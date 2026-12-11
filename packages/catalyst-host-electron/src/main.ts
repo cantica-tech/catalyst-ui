@@ -196,7 +196,7 @@ function createMainWindow(): BrowserWindow {
     width: 1200,
     height: 800,
     title: plainAgentTitle(currentAgent()),
-    // The renderer draws the title bar: "Catalyst [agent icon] *agent*" (electron-AGENTWINDOW-000002-UVqkd7cL); the
+    // The renderer draws the title bar: "[agent icon] *agent*" (electron-AGENTWINDOW-000002-UVqkd7cL); the
     // window's own controls stay (traffic lights on macOS, an overlay elsewhere).
     titleBarStyle: "hidden",
     ...(process.platform === "darwin"

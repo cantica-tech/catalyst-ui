@@ -19,8 +19,8 @@ declare global {
 const TITLE_BAR_HEIGHT = 34;
 
 /**
- * The window's title bar, drawn here (electron-AGENTWINDOW-000002-UVqkd7cL, REQ-000139-UVqkd7cL): "Catalyst [agent
- * icon] *agent*", or the crossed icon with no agent; the bar drags the window, the agent button picks the agent.
+ * The window's title bar, drawn here (electron-AGENTWINDOW-000002-UVqkd7cL, REQ-000139-UVqkd7cL): "[agent icon]
+ * *agent*", or the crossed icon with no agent; the bar drags the window, the agent button picks the agent.
  */
 function TitleBar() {
   const [agent, setAgent] = useState<AgentTitleState>({ active: null, choices: [] });
