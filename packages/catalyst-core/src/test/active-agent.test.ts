@@ -45,8 +45,8 @@ describe("agentChoices / plainAgentTitle", () => {
   });
 
   it("says the agent, or no agent, in plain text", () => {
-    expect(plainAgentTitle("claude-code")).toBe("Catalyst · claude-code");
-    expect(plainAgentTitle(null)).toBe("Catalyst · no agent");
+    expect(plainAgentTitle("claude-code")).toBe("claude-code");
+    expect(plainAgentTitle(null)).toBe("no agent");
   });
 });
 
