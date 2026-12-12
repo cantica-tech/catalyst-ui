@@ -18,6 +18,10 @@
     "./agent-labels": {
       "types": "./dist/agent-labels.d.ts",
       "default": "./dist/agent-labels.js"
+    },
+    "./rotation-settings": {
+      "types": "./dist/rotation-settings.d.ts",
+      "default": "./dist/rotation-settings.js"
     }
   },
   "scripts": {

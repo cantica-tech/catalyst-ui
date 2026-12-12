@@ -33,5 +33,7 @@ export {
 export type { AgentTitleProps } from "./AgentTitle.js";
 export { AgentSettings, AGENT_SETTINGS_CLASS, AGENT_SETTINGS_STYLES } from "./AgentSettings.js";
 export type { AgentSettingsProps } from "./AgentSettings.js";
+export { RotationSettings, ROTATION_SETTINGS_CLASS, ROTATION_SETTINGS_STYLES } from "./RotationSettings.js";
+export type { RotationSettingsProps } from "./RotationSettings.js";
 export { UpgradeModal, UPGRADE_MODAL_CLASS, UPGRADE_MODAL_STYLES, upgradeChoices } from "./UpgradeModal.js";
 export type { UpgradeModalProps } from "./UpgradeModal.js";

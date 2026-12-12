@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 
+import { catalystEnv } from "./catalyst-env.js";
 import { catalystCommand } from "./catalyst-source.js";
 
 /**
@@ -522,11 +523,15 @@ export interface ActionResult {
   error: string;
 }
 
-/** Run `catalyst <args>` from the project's root, with no shell. */
+/** Run `catalyst <args>` from the project's root, with no shell, logged as catalyst-ui's (`catalystEnv`). */
 export function runAction(project: string, args: string[], catalyst = catalystCommand()): Promise<ActionResult> {
   const [cmd, ...pre] = catalyst;
   return new Promise((resolve) => {
-    const child = spawn(cmd, [...pre, ...args], { cwd: project, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, [...pre, ...args], {
+      cwd: project,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: catalystEnv(),
+    });
     let output = "";
     let error = "";
     child.stdout.on("data", (c: Buffer) => (output += c.toString()));

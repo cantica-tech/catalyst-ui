@@ -11,6 +11,8 @@
 import { execFile, spawn } from "node:child_process";
 import { homedir } from "node:os";
 
+import { catalystEnv } from "catalyst-core";
+
 export const IAM_COMMAND_SETTING = "iam.command";
 export const DEFAULT_IAM_COMMAND = "catalyst-users";
 
@@ -78,12 +80,12 @@ export function splitCommand(line: string, home = homedir()): string[] {
   return words.map((w) => (w === "~" ? home : w.startsWith("~/") ? home + w.slice(1) : w));
 }
 
-/** Runs a program without a shell; resolves to what it printed on stdout. */
+/** Runs a program without a shell, any catalyst it runs logged as catalyst-ui's (`catalystEnv`); resolves to what it printed on stdout. */
 export type RunCommand = (file: string, args: string[]) => Promise<string>;
 
 export const runCommand: RunCommand = (file, args) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { timeout: 60_000, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(file, args, { timeout: 60_000, windowsHide: true, env: catalystEnv() }, (error, stdout, stderr) => {
       if (!error) resolve(stdout);
       else if ((error as NodeJS.ErrnoException).code === "ENOENT") reject(new Error(`${file} was not found`));
       else reject(new Error(stderr.trim() || error.message));
@@ -164,7 +166,12 @@ export type RunWithInput = (file: string, args: string[], input: string) => Prom
 
 export const runWithInput: RunWithInput = (file, args, input) =>
   new Promise((resolve, reject) => {
-    const child = spawn(file, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], timeout: 60_000 });
+    const child = spawn(file, args, {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: 60_000,
+      env: catalystEnv(),
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
