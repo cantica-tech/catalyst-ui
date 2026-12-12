@@ -1,6 +1,6 @@
 import * as assert from "assert";
 
-import { syncOfferMessage, upgradeOffersFor } from "../sync-offer.js";
+import { syncOfferMessage, upgradeArguments, upgradeOffersFor } from "../sync-offer.js";
 
 describe("the sync offers share one notification (REQ-000069-UVqkd7cL)", () => {
   it("reads as before for one instance", () => {
@@ -48,5 +48,11 @@ describe("the upgrade modal's offers (REQ-000139-UVqkd7cL)", () => {
       upgradeOffersFor(pending.slice(0, 1), [], "0.134.0").map((o) => o.versions),
       [["0.134.0"]],
     );
+  });
+});
+
+describe("the Upgrade confirms the sync it starts (REQ-000143-UVqkd7cL, TEST-000113-UVqkd7cL)", () => {
+  it("sends the chosen version with --confirmed", () => {
+    assert.strictEqual(upgradeArguments("0.135.1"), "0.135.1 --confirmed");
   });
 });

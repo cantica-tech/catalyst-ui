@@ -47,3 +47,12 @@ export function upgradeOffersFor(
       : [];
   });
 }
+
+/**
+ * What the Upgrade passes to `/sync-framework` (REQ-000143-UVqkd7cL): the version the person chose, and `--confirmed`,
+ * since pressing Upgrade is the confirmation the procedure asks for before `catalyst sync apply`. catalyst applies a
+ * plan with no conflict and no step for the person; otherwise it stops after the plan, applying nothing.
+ */
+export function upgradeArguments(version: string): string {
+  return `${version} --confirmed`;
+}
