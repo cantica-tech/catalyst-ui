@@ -105,7 +105,7 @@ import {
 } from "./provider-service.js";
 import type { PendingSync } from "./vscode/onboarding.js";
 import { installOfferHidden, offerToInstall, pendingSyncFor } from "./vscode/onboarding.js";
-import { syncOfferMessage, upgradeOffersFor } from "./sync-offer.js";
+import { syncOfferMessage, upgradeArguments, upgradeOffersFor } from "./sync-offer.js";
 import {
   type Answer,
   LEGACY_IAM_PASSWORD_SECRET,
@@ -557,12 +557,12 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!instancesView.visible) void vscode.commands.executeCommand(`${VIEW_ID}.focus`);
   }
   /**
-   * Upgrade pressed: `/sync-framework <version>` in each deployment's root, run headless by the active agent's command
+   * Upgrade pressed: `/sync-framework <version> --confirmed` in each deployment's root, run headless by the active agent's command
    * line (`catalyst agent run`), never in a VS Code chat (REQ-000141-UVqkd7cL); a failed one stops the rest.
    */
   async function runUpgrades(choices: { key: string; version: string }[]): Promise<void> {
     for (const choice of choices) {
-      const end = await runAgentCall(agentCalls, choice.key, "sync-framework", choice.version);
+      const end = await runAgentCall(agentCalls, choice.key, "sync-framework", upgradeArguments(choice.version));
       if (!end?.ok) return;
     }
   }
