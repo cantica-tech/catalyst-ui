@@ -1,5 +1,5 @@
 /** This package's version; equals its package.json (tested). */
-export const VERSION = "0.94.3";
+export const VERSION = "0.95.0";
 
 export { NodeDetail } from "./NodeDetail.js";
 export type { NodeDetailProps } from "./NodeDetail.js";
@@ -33,5 +33,7 @@ export {
 export type { AgentTitleProps } from "./AgentTitle.js";
 export { AgentSettings, AGENT_SETTINGS_CLASS, AGENT_SETTINGS_STYLES } from "./AgentSettings.js";
 export type { AgentSettingsProps } from "./AgentSettings.js";
+export { RotationSettings, ROTATION_SETTINGS_CLASS, ROTATION_SETTINGS_STYLES } from "./RotationSettings.js";
+export type { RotationSettingsProps } from "./RotationSettings.js";
 export { UpgradeModal, UPGRADE_MODAL_CLASS, UPGRADE_MODAL_STYLES, upgradeChoices } from "./UpgradeModal.js";
 export type { UpgradeModalProps } from "./UpgradeModal.js";

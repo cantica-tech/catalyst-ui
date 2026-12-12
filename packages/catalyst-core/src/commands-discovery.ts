@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+import { catalystEnv } from "./catalyst-env.js";
 import { catalystCommand } from "./catalyst-source.js";
 
 export interface SlashCommandSpec {
@@ -56,7 +57,13 @@ export type RunCatalyst = (args: string[], cwd: string) => { status: number | nu
 
 const runCatalyst: RunCatalyst = (args, cwd) => {
   const [cmd, ...pre] = catalystCommand();
-  const out = spawnSync(cmd, [...pre, ...args], { cwd, encoding: "utf8", timeout: 15_000, shell: false });
+  const out = spawnSync(cmd, [...pre, ...args], {
+    cwd,
+    encoding: "utf8",
+    timeout: 15_000,
+    shell: false,
+    env: catalystEnv(),
+  });
   return { status: out.status, stdout: out.stdout };
 };
 

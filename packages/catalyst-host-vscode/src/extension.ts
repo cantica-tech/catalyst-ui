@@ -128,6 +128,7 @@ import {
 } from "./webview-protocol.js";
 import { MARKDOWN_SCHEME } from "./markdown-view.js";
 import { MarkdownProvider } from "./vscode/markdown-provider.js";
+import { RotationSettingsSync } from "./vscode/rotation-settings.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   const host = new VscodeHost(context);
@@ -372,6 +373,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const registeredDeployments = new Map<string, RegisteredDeployment>();
 
   const agentBridgeOutputChannel = vscode.window.createOutputChannel("Catalyst");
+  // The Rotation settings (vscode-INSPECTOR-000005-UVqkd7cL, REQ-000144-UVqkd7cL): catalyst's machine-wide log and
+  // journal rotation, shown in VS Code's settings and written through `catalyst settings`.
+  context.subscriptions.push(
+    new RotationSettingsSync((line) => {
+      agentBridgeOutputChannel.appendLine(line);
+    }),
+  );
   // The window's one active agent (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): every agent command below
   // takes its agent from here, so the agent the title shows is the one that runs.
   // Every deployment of a workspace folder, nested ones included, by the kernel's scope rule (REQ-000015-UVqkd7cL):

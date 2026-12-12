@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 
+import { catalystEnv } from "./catalyst-env.js";
 import { rolesFrom, usersFrom } from "./iam.js";
 import { buildShortFormIndex, resolveIdReference } from "./ids.js";
 import { sectionLines } from "./markdown.js";
@@ -339,6 +340,7 @@ export function startLocalServe(
     const args = [...pre, "serve", "--local", "--project", project, ...(staticDir ? ["--static", staticDir] : [])];
     const child = spawn(cmd, args, {
       stdio: ["ignore", "pipe", "pipe"],
+      env: catalystEnv(),
     });
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => {
@@ -617,6 +619,7 @@ export function startAgentRun(
   const child = spawn(cmd, [...pre, "agent", "run", "--json", ...chosen, command, ...words], {
     cwd: project,
     stdio: ["ignore", "pipe", "pipe"],
+    env: catalystEnv(),
   });
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => {

@@ -1,5 +1,5 @@
 import { foundInLabel, whyNotRunnable, type AgentCandidate } from "catalyst-core/agent-labels";
-import { useEffect, useRef, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
 import { UPGRADE_MODAL_CLASS, UPGRADE_MODAL_STYLES } from "./UpgradeModal.js";
 
@@ -18,6 +18,8 @@ export interface AgentSettingsProps {
   onPick: (agent: string | null) => void;
   /** Close the panel. */
   onClose: () => void;
+  /** More of the panel, below the agents: a host's other settings (the desktop app's Rotation, REQ-000144-UVqkd7cL). */
+  children?: ReactNode;
 }
 
 export const AGENT_SETTINGS_CLASS = "catalyst-agent-settings";
@@ -33,7 +35,7 @@ export const AGENT_SETTINGS_STYLES = `${UPGRADE_MODAL_STYLES}
 /** The radio input's value for "No agent". */
 const NONE = "";
 
-export function AgentSettings({ detected, active, onPick, onClose }: AgentSettingsProps): ReactElement {
+export function AgentSettings({ detected, active, onPick, onClose, children }: AgentSettingsProps): ReactElement {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     dialog.current?.querySelector<HTMLElement>("input:checked, input:not(:disabled), button")?.focus();
@@ -47,7 +49,11 @@ export function AgentSettings({ detected, active, onPick, onClose }: AgentSettin
       return;
     }
     if (e.key !== "Tab" || !dialog.current) return;
-    const focusable = Array.from(dialog.current.querySelectorAll<HTMLElement>("input:not(:disabled), button"));
+    const focusable = Array.from(
+      dialog.current.querySelectorAll<HTMLElement>(
+        "input:not(:disabled), select:not(:disabled), button:not(:disabled)",
+      ),
+    );
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -116,6 +122,7 @@ export function AgentSettings({ detected, active, onPick, onClose }: AgentSettin
           {radio(NONE, "No agent", null)}
         </ul>
         {detected.length === 0 ? <p className="warning">catalyst reported no agent on this machine.</p> : null}
+        {children}
         <div className="buttons">
           <button type="button" className="primary" onClick={onClose}>
             Close

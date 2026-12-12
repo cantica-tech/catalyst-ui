@@ -1,6 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { parseAgentStatus, runnableAgentIds, type AgentCandidate, type AgentPick } from "catalyst-core";
+import {
+  parseAgentStatus,
+  runnableAgentIds,
+  type AgentCandidate,
+  type AgentPick,
+  type MachineSettings,
+} from "catalyst-core";
 
 /**
  * The desktop app's active agent, its pure pieces (REQ-000139-UVqkd7cL, electron-AGENTWINDOW-000002-UVqkd7cL): what
@@ -14,6 +20,15 @@ export interface AgentTitleState {
   choices: string[];
   /** Every agent `catalyst agent status --json` reports, runnable or not, for the Settings panel. */
   detected: AgentCandidate[];
+}
+
+/**
+ * The Settings panel's Rotation section (REQ-000144-UVqkd7cL): what catalyst holds (null when it could not say), and
+ * why the last read or write failed, empty when nothing did.
+ */
+export interface RotationState {
+  settings: MachineSettings | null;
+  error: string;
 }
 
 /**

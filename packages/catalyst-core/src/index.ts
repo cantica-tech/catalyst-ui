@@ -1,5 +1,5 @@
 /** This package's version; equals package.json and the repository's version.txt (tested). */
-export const VERSION = "0.94.3";
+export const VERSION = "0.95.0";
 
 export {
   KERNEL_VERSION_FLOOR,
@@ -121,6 +121,32 @@ export {
   watchCatalyst,
   watchProject,
 } from "./catalyst-source.js";
+export { LOG_PART, LOG_PART_VARIABLE, catalystEnv } from "./catalyst-env.js";
+export {
+  ROTATION_PERIODS,
+  ROTATION_SETTINGS,
+  isRotationKey,
+  parseMachineSettings,
+  parseRotationValue,
+  rotationSetting,
+  rotationValue,
+  type JournalRotation,
+  type LogRotation,
+  type MachineSettings,
+  type MachineSettingsValues,
+  type RotationKey,
+  type RotationPeriod,
+  type RotationSettingDescriptor,
+  type RotationValue,
+} from "./rotation-settings.js";
+export {
+  readMachineSettings,
+  resetMachineSetting,
+  setMachineSetting,
+  type RunSettings,
+  type SettingsAnswer,
+  type SettingsWrite,
+} from "./machine-settings.js";
 export {
   ActionError,
   actionArgs,
