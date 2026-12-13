@@ -1,7 +1,7 @@
 /**
  * The environment of every process catalyst-ui starts that runs catalyst (`core-CONTRACT-000005-UVqkd7cL`,
- * REQ-000144-UVqkd7cL). catalyst logs each of its runs under `$CATALYST_HOME/logs/<part>/commands.log`, the part
- * named by `CATALYST_LOG_PART` (catalyst's `fw-STRUCTURE-000040-yCNjAMXO`); catalyst-ui names itself, so its runs are
+ * REQ-000144-UVqkd7cL). catalyst logs each of its runs under `$CATALYST_HOME/projects/<part>/logs/commands.log`, the
+ * part named by `CATALYST_LOG_PART` (catalyst's `fw-STRUCTURE-000040-yCNjAMXO`); catalyst-ui names itself, so its runs are
  * told apart from a person's and from an agent's. No Node import: `process.env` is only the default.
  */
 
