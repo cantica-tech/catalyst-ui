@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-import type { AgentTitleState } from "./agent.js";
+import type { RotationKey, RotationValue } from "catalyst-core";
+
+import type { AgentTitleState, RotationState } from "./agent.js";
 import type { GraphLayout } from "./graph.js";
 import type { TrackedProject } from "./state.js";
 import type { NodeDetailPayload } from "catalyst-core";
@@ -37,6 +39,11 @@ const api = {
     ipcRenderer.on("catalyst:agent-changed", handler);
     return () => ipcRenderer.removeListener("catalyst:agent-changed", handler);
   },
+  /** The rotation settings catalyst holds (electron-DESKTOP-000004-UVqkd7cL), read again; null: refused. */
+  getRotationSettings: (): Promise<RotationState | null> => ipcRenderer.invoke("catalyst:rotationSettings"),
+  /** Sets a rotation setting through catalyst, or resets it (null); what catalyst then holds, or null when refused. */
+  setRotationSetting: (key: RotationKey, value: RotationValue | null): Promise<RotationState | null> =>
+    ipcRenderer.invoke("catalyst:setRotationSetting", key, value),
   /** Opens the project's Studio in its own window (R6.20); null, or why not. */
   openStudio: (projectId: string): Promise<string | null> => ipcRenderer.invoke("catalyst:openStudio", projectId),
 };

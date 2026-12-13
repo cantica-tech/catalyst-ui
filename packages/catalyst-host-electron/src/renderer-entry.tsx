@@ -6,11 +6,13 @@ import {
   AGENT_TITLE_STYLES,
   CONTEXT_MENU_STYLES,
   NodeDetail,
+  RotationSettings,
+  ROTATION_SETTINGS_STYLES,
 } from "catalyst-ui";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { AgentTitleState } from "./agent.js";
+import type { AgentTitleState, RotationState } from "./agent.js";
 import { GraphView } from "./GraphView.js";
 import type { GraphLayout } from "./graph.js";
 import type { CatalystApi, ProjectUpdate } from "./preload.js";
@@ -33,6 +35,11 @@ function TitleBar() {
   const [agent, setAgent] = useState<AgentTitleState>({ active: null, choices: [], detected: [] });
   // The Settings panel (REQ-000141-UVqkd7cL): the detected agents, read again each time it opens.
   const [settings, setSettings] = useState(false);
+  // Its Rotation section (REQ-000144-UVqkd7cL, electron-DESKTOP-000004-UVqkd7cL): catalyst's values, read on opening.
+  const [rotation, setRotation] = useState<RotationState>({ settings: null, error: "" });
+  const showRotation = (state: RotationState | null) => {
+    if (state) setRotation(state);
+  };
   const pick = (picked: string | null) => {
     void window.catalyst.pickAgent(picked).then((state) => {
       if (state) setAgent(state);
@@ -40,6 +47,8 @@ function TitleBar() {
   };
   const openSettings = () => {
     setSettings(true);
+    setRotation({ settings: null, error: "" });
+    void window.catalyst.getRotationSettings().then(showRotation);
     void window.catalyst.getAgent(true).then((state) => {
       if (state) setAgent(state);
     });
@@ -94,7 +103,18 @@ function TitleBar() {
           onClose={() => {
             setSettings(false);
           }}
-        />
+        >
+          <RotationSettings
+            settings={rotation.settings}
+            error={rotation.error}
+            onSet={(key, value) => {
+              void window.catalyst.setRotationSetting(key, value).then(showRotation);
+            }}
+            onReset={(key) => {
+              void window.catalyst.setRotationSetting(key, null).then(showRotation);
+            }}
+          />
+        </AgentSettings>
       ) : null}
     </header>
   );
@@ -185,7 +205,7 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .catalyst-title-bar { -webkit-app-region: drag; user-select: none; background: #ffffff; --catalyst-title-background: #ffffff; }
 .catalyst-title-bar button, .catalyst-context-menu, .catalyst-upgrade-modal-backdrop { -webkit-app-region: no-drag; }
 .catalyst-upgrade-modal-backdrop { user-select: text; }
-${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}${AGENT_SETTINGS_STYLES}
+${AGENT_TITLE_STYLES}${CONTEXT_MENU_STYLES}${AGENT_SETTINGS_STYLES}${ROTATION_SETTINGS_STYLES}
 /* the desktop app's own light theme for its dialogs, the window being white (BUG-000053-UVqkd7cL) */
 .catalyst-upgrade-modal-backdrop { background: rgba(0, 0, 0, 0.25); }
 .catalyst-upgrade-modal { background: #ffffff; color: #1f1f1f; border-color: #d0d0d0; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); --catalyst-title-background: #ffffff; }

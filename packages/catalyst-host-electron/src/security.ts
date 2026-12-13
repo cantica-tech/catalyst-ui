@@ -8,6 +8,13 @@
  * reads it — never a free string.
  */
 
+import {
+  isRotationKey,
+  parseRotationValue,
+  type RotationKey,
+  type RotationValue,
+} from "catalyst-core/rotation-settings";
+
 /** Longest args / follow-up text forwarded to an agent. */
 export const MAX_AGENT_TEXT_LENGTH = 2000;
 const MAX_ID_LENGTH = 200;
@@ -55,6 +62,22 @@ export function validateSlashCommandRequest(
 export function validateAgentInput(projectId: unknown, text: unknown): Checked<{ text: string }> {
   if (!isProjectId(projectId)) return { ok: false, error: "Unknown project." };
   return checkText(text, "Input");
+}
+
+/**
+ * A rotation setting the Settings panel asks to change (electron-DESKTOP-000004-UVqkd7cL, REQ-000144-UVqkd7cL): a key
+ * `catalyst settings` takes, and a value it allows, or null for a reset to catalyst's default. Anything else is refused
+ * before catalyst runs.
+ */
+export function validateRotationChange(
+  key: unknown,
+  value: unknown,
+): Checked<{ key: RotationKey; value: RotationValue | null }> {
+  if (!isRotationKey(key)) return { ok: false, error: "Not a rotation setting." };
+  if (value === null) return { ok: true, key, value: null };
+  const checked = parseRotationValue(key, value);
+  if (checked === undefined) return { ok: false, error: `Not a value ${key} allows.` };
+  return { ok: true, key, value: checked };
 }
 
 /**

@@ -8,18 +8,21 @@ import {
   defaultChatAgent,
   parseAgentPick,
   plainAgentTitle,
+  readMachineSettings,
+  resetMachineSetting,
   resolveActiveAgent,
   resolveCorpusRoot,
   runAction,
+  setMachineSetting,
   watchProject,
 } from "catalyst-core";
 import { homedir } from "node:os";
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 
-import { detectedAgents, loadAgentPick, saveAgentPick, type AgentTitleState } from "./agent.js";
+import { detectedAgents, loadAgentPick, saveAgentPick, type AgentTitleState, type RotationState } from "./agent.js";
 import { buildNodeDetail } from "./detail.js";
 import { computeGraphLayout } from "./graph.js";
-import { isProjectId, renderInlineHtml } from "./security.js";
+import { isProjectId, renderInlineHtml, validateRotationChange } from "./security.js";
 import { openStudio } from "./studio.js";
 import { bundledCatalyst, serveFailure } from "./studio-policy.js";
 import {
@@ -180,6 +183,33 @@ function registerIpcHandlers(win: BrowserWindow): void {
     showAgentIn(win);
     return agentTitleState();
   });
+
+  // The Settings panel's Rotation section (electron-DESKTOP-000004-UVqkd7cL, REQ-000144-UVqkd7cL): read from catalyst
+  // each time the panel opens, and written through it; the key and value are checked first (B-02).
+  ipcMain.handle("catalyst:rotationSettings", async (event): Promise<RotationState | null> => {
+    if (!fromOwnWindow(win, event)) return null;
+    const answer = await readMachineSettings();
+    return answer.ok ? { settings: answer.value, error: "" } : { settings: null, error: answer.error };
+  });
+
+  ipcMain.handle(
+    "catalyst:setRotationSetting",
+    async (event, key: unknown, value: unknown): Promise<RotationState | null> => {
+      if (!fromOwnWindow(win, event)) return null;
+      const change = validateRotationChange(key, value);
+      const written = !change.ok
+        ? { ok: false as const, error: change.error }
+        : change.value === null
+          ? await resetMachineSetting(change.key)
+          : await setMachineSetting(change.key, change.value);
+      // what catalyst now holds, with its refusal, if any
+      const answer = await readMachineSettings();
+      const error = written.ok ? "" : written.error;
+      return answer.ok
+        ? { settings: answer.value, error }
+        : { settings: null, error: [error, answer.error].filter(Boolean).join(" ") };
+    },
+  );
 
   ipcMain.handle("catalyst:openStudio", async (event, projectId: unknown): Promise<string | null> => {
     if (!fromOwnWindow(win, event) || !isProjectId(projectId)) return "Refused.";

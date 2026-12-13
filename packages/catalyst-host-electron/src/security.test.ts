@@ -5,6 +5,7 @@ import {
   renderIndexHtml,
   renderInlineHtml,
   validateAgentInput,
+  validateRotationChange,
   validateSlashCommandRequest,
 } from "./security.js";
 
@@ -77,5 +78,30 @@ describe("renderInlineHtml (the packaged app's launcher)", () => {
 
   it("keeps the code's dollar signs as written", () => {
     expect(renderInlineHtml('a.replace(/x/, "$&$\'$`")', "n")).toContain('a.replace(/x/, "$&$\'$`")');
+  });
+});
+
+describe("validateRotationChange (electron-DESKTOP-000004-UVqkd7cL, TEST-000117-UVqkd7cL)", () => {
+  it("accepts a key catalyst takes with a value it allows, or null for a reset", () => {
+    expect(validateRotationChange("rotation.logs.period", "weekly")).toEqual({
+      ok: true,
+      key: "rotation.logs.period",
+      value: "weekly",
+    });
+    expect(validateRotationChange("rotation.logs.keep", 0)).toEqual({ ok: true, key: "rotation.logs.keep", value: 0 });
+    expect(validateRotationChange("rotation.journal.max_mib", null)).toEqual({
+      ok: true,
+      key: "rotation.journal.max_mib",
+      value: null,
+    });
+  });
+
+  it("refuses any other key, and a value the key does not allow", () => {
+    expect(validateRotationChange("rotation.journal.keep", 3).ok).toBe(false);
+    expect(validateRotationChange("--help", null).ok).toBe(false);
+    expect(validateRotationChange({ key: "rotation.logs.keep" }, 1).ok).toBe(false);
+    expect(validateRotationChange("rotation.logs.period", "hourly").ok).toBe(false);
+    expect(validateRotationChange("rotation.logs.max_mib", -1).ok).toBe(false);
+    expect(validateRotationChange("rotation.logs.max_mib", "5; rm -rf /").ok).toBe(false);
   });
 });
