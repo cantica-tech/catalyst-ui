@@ -1,15 +1,21 @@
 import { renderRunEvent, type AgentRun, type RunEnd, type RunEvent } from "catalyst-core";
 
+import { sentToChatMessage, type CallRoute } from "./copilot-chat.js";
+
 /**
- * Every agent call of the extension, headless (REQ-000141-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): a node's command,
- * the command picker, `/share` and the upgrade's `/sync-framework <version>` run as `catalyst agent run --json --agent
- * <active> <command> <args>` in the project's root — never in VS Code's Chat view or through a `vscode.lm` model. A
- * migration in particular runs from the agent's command line only. Pure but for its dependencies, so it is tested
+ * Every agent call of the extension (REQ-000141-UVqkd7cL, REQ-000145-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): a node's
+ * command, the command picker, `/share` and the upgrade's `/sync-framework <version>` run as `catalyst agent run --json
+ * --agent <active> <command> <args>` in the project's root — but Copilot's, which go to VS Code's Copilot Chat. A
+ * migration runs from the agent's command line only, Copilot's too. Pure but for its dependencies, so it is tested
  * without VS Code.
  */
 export interface AgentCallDeps {
-  /** The active agent's id, after telling the person when there is none. */
-  agent: () => Promise<string | undefined>;
+  /** The active agent's id for `command`, after telling the person when none can run it. */
+  agent: (command: string) => Promise<string | undefined>;
+  /** Where that agent runs `command`: VS Code's Copilot Chat, or its command line. */
+  route: (agent: string, command: string) => CallRoute;
+  /** Sends `/command args` in `project` to Copilot Chat; rejects when the chat cannot be opened. */
+  chat: (project: string, command: string, args: string) => Promise<void>;
   /** Whether the workspace is trusted: an agent changes the project, so an untrusted one runs nothing. */
   trusted: () => boolean;
   /** Starts `catalyst agent run` (catalyst-core's `startAgentRun`). */
@@ -34,7 +40,8 @@ export const UNTRUSTED_MESSAGE = (command: string) =>
 
 /**
  * Runs `/command args` with the active agent in `project`, its events written to the output channel; resolves with
- * the run's end, or undefined when nothing ran (no agent, untrusted workspace).
+ * the run's end, or undefined when nothing ran (no agent, untrusted workspace) or the call went to Copilot Chat, whose
+ * end catalyst does not see.
  */
 export async function runAgentCall(
   deps: AgentCallDeps,
@@ -47,9 +54,19 @@ export async function runAgentCall(
     deps.notify("error", UNTRUSTED_MESSAGE(name));
     return undefined;
   }
-  const agent = await deps.agent();
+  const agent = await deps.agent(name);
   if (agent === undefined) return undefined;
   const shown = `/${name}${args.trim() ? ` ${args.trim()}` : ""}`;
+  if (deps.route(agent, name) === "chat") {
+    try {
+      await deps.chat(project, name, args);
+      deps.log(`${sentToChatMessage(name, args)}  (${project})`);
+    } catch (err) {
+      deps.log(`Copilot Chat could not be opened: ${String(err)}`);
+      deps.notify("error", `Catalyst: ${shown} was not sent: Copilot Chat could not be opened.`);
+    }
+    return undefined;
+  }
   deps.log(`catalyst agent run --agent ${agent} ${name}${args.trim() ? ` ${args.trim()}` : ""}  (${project})`);
   const end = await deps.progress(`Catalyst: ${shown} with ${agent}…`, (onCancel) => {
     const run = deps.start(

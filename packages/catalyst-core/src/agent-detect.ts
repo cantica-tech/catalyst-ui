@@ -7,7 +7,8 @@ export { foundInLabel, whyNotRunnable, type AgentCandidate } from "./agent-label
  * The agents a host can offer in its selector (REQ-000141-UVqkd7cL; vscode-AGENT-000002-UVqkd7cL,
  * electron-AGENTWINDOW-000002-UVqkd7cL): what `catalyst agent status --json` reports on this machine, merged with the
  * chat agents installed in VS Code when the host is the extension. Only an agent `catalyst agent run` can drive here
- * can be picked: every call catalyst makes through an agent runs headless, never in an IDE's chat.
+ * can be picked, every call running headless — but Copilot in the extension, whose calls go to VS Code's Copilot Chat
+ * (REQ-000145-UVqkd7cL, the extension's `copilot-chat.ts`).
  */
 
 /**

@@ -4,15 +4,18 @@ import { existsSync } from "node:fs";
 import { catalystCommand, runAction, startAgentRun, startLocalServe, type CatalystServer } from "catalyst-core";
 import * as vscode from "vscode";
 
+import { chatPrompt, chatRun, type CallRoute } from "../copilot-chat.js";
 import { studioPanelHtml } from "../studio-html.js";
 import { StudioRuns } from "../studio-runs.js";
+import { openCopilotChat } from "./open-chat.js";
 
 /**
  * Opens the Studio for one project (catalyst roadmap R6.2): a server of its
  * own, `catalyst serve --local --static` over the Studio bundle this
  * extension ships, framed in a webview panel. Closing the panel stops the
  * server. Each run uses the window's active agent at that moment, and none
- * runs without one (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL).
+ * runs without one (REQ-000139-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL); `route` says whether it goes to VS Code's
+ * Copilot Chat or runs headless (REQ-000145-UVqkd7cL).
  */
 export async function openStudio(
   context: vscode.ExtensionContext,
@@ -20,6 +23,7 @@ export async function openStudio(
   title: string,
   log: (message: string) => void,
   activeAgent: () => string | null,
+  route: (agent: string, command: string) => CallRoute,
 ): Promise<void> {
   const studioDir = vscode.Uri.joinPath(context.extensionUri, "dist", "studio").fsPath;
   if (!existsSync(studioDir)) {
@@ -49,7 +53,9 @@ export async function openStudio(
   const runs = new StudioRuns({
     confirm: async (question) => (await vscode.window.showWarningMessage(question, { modal: true }, "Run")) === "Run",
     start: (command, args, onEvent, agent) =>
-      startAgentRun(projectRoot, command, args, onEvent, catalystCommand(), agent),
+      agent !== undefined && route(agent, command) === "chat"
+        ? chatRun(openCopilotChat, chatPrompt(catalystCommand(), projectRoot, command, args), command, args, onEvent)
+        : startAgentRun(projectRoot, command, args, onEvent, catalystCommand(), agent),
     activeAgent,
     act: (args) => runAction(projectRoot, args),
     post: (message) => {
