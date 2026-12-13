@@ -18,13 +18,15 @@ import {
   readAgentSetting,
   SELECT_AGENT_COMMAND,
 } from "../agent-state.js";
+import { callRoute, isHeadlessOnly, usableAgentIds, type CallRoute } from "../copilot-chat.js";
 import { resolveChatAgentDef } from "./onboarding.js";
 
 /**
  * The window's one active agent (REQ-000139-UVqkd7cL, REQ-000141-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL): the pick in
  * the `catalyst.agent` setting, else the agent of the first deployment whose `catalyst.toml` names one, else none —
- * and only ever an agent `catalyst agent run` can drive on this machine. Every agent call of the extension takes its
- * agent from here and runs it headless, so the agent the title shows is the agent that runs.
+ * and only ever an agent `catalyst agent run` can drive on this machine, or Copilot when Copilot Chat is installed
+ * (REQ-000145-UVqkd7cL). Every agent call of the extension takes its agent from here, so the agent the title shows is
+ * the agent that runs.
  */
 export class ActiveAgentState implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -82,9 +84,20 @@ export class ActiveAgentState implements vscode.Disposable {
     return this.projectRoots().map((root) => resolveChatAgentDef(root));
   }
 
-  /** The agent in effect now: a runnable one, or none. */
-  current(): ActiveAgent {
-    return resolveActiveAgent(this.pick, this.configured(), runnableAgentIds(this.detected()));
+  /** The agent in effect now: a usable one, or none; for a `command` that never goes to a chat, a runnable one. */
+  current(command?: string): ActiveAgent {
+    const detected = this.detected();
+    const headless = command !== undefined && isHeadlessOnly(command);
+    return resolveActiveAgent(
+      this.pick,
+      this.configured(),
+      headless ? runnableAgentIds(detected) : usableAgentIds(detected),
+    );
+  }
+
+  /** Where `agent` runs `command` in this window: VS Code's Copilot Chat, or its command line. */
+  route(agent: string, command: string): CallRoute {
+    return callRoute(agent, command, this.detected());
   }
 
   /** Its name, or null for none. */
@@ -92,9 +105,9 @@ export class ActiveAgentState implements vscode.Disposable {
     return activeAgentName(this.current());
   }
 
-  /** The agents the title's picker offers: those `catalyst agent run` can drive here. */
+  /** The agents the title's picker offers: those that can be used in this window. */
   choices(): string[] {
-    return runnableAgentIds(this.detected());
+    return usableAgentIds(this.detected());
   }
 
   /** Keep the person's pick (null: No agent) in the user's settings; the title follows. */
@@ -110,26 +123,30 @@ export class ActiveAgentState implements vscode.Disposable {
     this.changed.fire();
   }
 
-  /** The agent id to run with, after detection; undefined after telling the person why there is none. */
-  async require(): Promise<string | undefined> {
+  /** The agent id to run `command` with, after detection; undefined after telling the person why there is none. */
+  async require(command: string): Promise<string | undefined> {
     await this.reading;
-    const active = this.current();
+    const active = this.current(command);
     if (active.kind === "agent") return catalystAgentId(active.binding.name);
-    void vscode.window.showErrorMessage(noAgentMessage(active, this.detected()), "Select Agent").then((choice) => {
-      if (choice) void vscode.commands.executeCommand(SELECT_AGENT_COMMAND);
-    });
+    void vscode.window
+      .showErrorMessage(noAgentMessage(active, this.detected(), command), "Select Agent")
+      .then((choice) => {
+        if (choice) void vscode.commands.executeCommand(SELECT_AGENT_COMMAND);
+      });
     return undefined;
   }
 
   /**
-   * The active agent's id and command line, after detection, for a run in a terminal (the first-time install); with
-   * none, or no command line known for it, the message saying why. Shows nothing itself.
+   * How the active agent takes a prompt that is no catalyst command (the first-time install), after detection: Copilot
+   * in VS Code's chat, another by its id and command line in a terminal; with none, or no command line known for it,
+   * the message saying why. Shows nothing itself.
    */
-  async cli(): Promise<{ id: string; binary: string } | { refused: string }> {
+  async interactive(): Promise<{ chat: true } | { id: string; binary: string } | { refused: string }> {
     await this.reading;
     const active = this.current();
     if (active.kind !== "agent") return { refused: noAgentMessage(active, this.detected()) };
     const id = catalystAgentId(active.binding.name);
+    if (this.route(id, "") === "chat") return { chat: true };
     const binary = this.detected().find((a) => a.id === id)?.binary;
     return binary
       ? { id, binary }

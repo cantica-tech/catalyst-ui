@@ -1,10 +1,20 @@
 import * as assert from "assert";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
-import type { AgentRun, RunEnd, RunEvent } from "catalyst-core";
+import type { AgentCandidate, AgentRun, RunEnd, RunEvent } from "catalyst-core";
 
 import { runAgentCall, type AgentCallDeps } from "../agent-runner.js";
+import { callRoute } from "../copilot-chat.js";
+
+/** Copilot with Copilot Chat installed and no command line. */
+const COPILOT_IN_VSCODE: AgentCandidate = {
+  id: "copilot",
+  binary: "copilot",
+  runnable: false,
+  installed: true,
+  foundIn: ["system", "vscode"],
+};
 
 const END: RunEnd = {
   event: "end",
@@ -17,12 +27,18 @@ const END: RunEnd = {
   result: "synced",
 };
 
-function fakeDeps(agent: string | undefined, trusted = true) {
+function fakeDeps(agent: string | undefined, trusted = true, chatFails = false) {
+  const chats: { project: string; command: string; args: string }[] = [];
   const started: { project: string; command: string; args: string; agent: string }[] = [];
   const lines: string[] = [];
   const notes: { level: string; message: string }[] = [];
   const deps: AgentCallDeps = {
     agent: () => Promise.resolve(agent),
+    route: (a, command) => callRoute(a, command, [COPILOT_IN_VSCODE]),
+    chat: (project, command, args) => {
+      chats.push({ project, command, args });
+      return chatFails ? Promise.reject(new Error("no chat")) : Promise.resolve();
+    },
     trusted: () => trusted,
     start: (project, command, args, onEvent: (event: RunEvent) => void, a) => {
       started.push({ project, command, args, agent: a });
@@ -36,7 +52,7 @@ function fakeDeps(agent: string | undefined, trusted = true) {
     log: (line) => lines.push(line),
     notify: (level, message) => notes.push({ level, message }),
   };
-  return { deps, started, lines, notes };
+  return { deps, started, lines, notes, chats };
 }
 
 describe("every agent call runs headless (REQ-000141-UVqkd7cL, TEST-000111-UVqkd7cL)", () => {
@@ -62,7 +78,7 @@ describe("every agent call runs headless (REQ-000141-UVqkd7cL, TEST-000111-UVqkd
     assert.match(untrusted.notes[0].message, /trusted workspace/);
   });
 
-  it("leaves no path to VS Code's Chat view or a language model", () => {
+  it("opens VS Code's chat in one place only, and never a language model", () => {
     const src = join(__dirname, "..", "..", "src");
     const files: string[] = [];
     const walk = (dir: string) => {
@@ -83,6 +99,34 @@ describe("every agent call runs headless (REQ-000141-UVqkd7cL, TEST-000111-UVqkd
         code,
       );
     });
-    assert.deepStrictEqual(offending, []);
+    assert.deepStrictEqual(
+      offending.map((f) => relative(src, f)),
+      [join("vscode", "open-chat.ts")],
+    );
+  });
+});
+
+describe("Copilot's calls go to Copilot Chat (REQ-000145-UVqkd7cL)", () => {
+  it("sends a command to the chat and starts no run (TEST-000118-UVqkd7cL)", async () => {
+    const { deps, started, chats, lines, notes } = fakeDeps("copilot");
+    assert.strictEqual(await runAgentCall(deps, "/p", "/share", "create"), undefined);
+    assert.deepStrictEqual(chats, [{ project: "/p", command: "share", args: "create" }]);
+    assert.deepStrictEqual(started, []);
+    assert.deepStrictEqual(notes, []);
+    assert.match(lines[0], /sent to Copilot Chat/);
+  });
+
+  it("says so when the chat cannot be opened (TEST-000118-UVqkd7cL)", async () => {
+    const { deps, started, notes } = fakeDeps("copilot", true, true);
+    await runAgentCall(deps, "/p", "share", "create");
+    assert.deepStrictEqual(started, []);
+    assert.strictEqual(notes[0].level, "error");
+  });
+
+  it("never sends an upgrade to the chat (TEST-000119-UVqkd7cL)", async () => {
+    const { deps, started, chats } = fakeDeps("copilot");
+    await runAgentCall(deps, "/p", "/sync-framework", "0.136.0 --confirmed");
+    assert.deepStrictEqual(chats, []);
+    assert.strictEqual(started[0].agent, "copilot");
   });
 });

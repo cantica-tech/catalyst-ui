@@ -37,12 +37,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { runAgentCall, type AgentCallDeps } from "./agent-runner.js";
+import { chatPrompt } from "./copilot-chat.js";
 import { SELECT_AGENT_COMMAND } from "./agent-state.js";
 import { pickAgentInQuickPick } from "./vscode/select-agent.js";
 import { ActiveAgentState } from "./vscode/active-agent.js";
 import { InstancesWebview } from "./vscode/instances-webview.js";
 import { NodeActions } from "./vscode/node-actions.js";
 import { discoverCommandCandidates, pickCommandAndArgs } from "./command-picker.js";
+import { openCopilotChat } from "./vscode/open-chat.js";
 import { openStudio } from "./vscode/studio-panel.js";
 import { VscodeHost } from "./vscode/vscode-host.js";
 import {
@@ -395,10 +397,12 @@ export function activate(context: vscode.ExtensionContext): void {
     return [...new Set([...loaded, ...resolved])];
   });
   context.subscriptions.push(activeAgent);
-  // Every agent call runs headless with the active agent (REQ-000141-UVqkd7cL): `catalyst agent run`, never VS Code's
-  // Chat view or a language model — a migration above all.
+  // Every agent call runs with the active agent: headless, `catalyst agent run` (REQ-000141-UVqkd7cL), but Copilot's,
+  // which go to VS Code's Copilot Chat — never a migration (REQ-000145-UVqkd7cL).
   const agentCalls: AgentCallDeps = {
-    agent: () => activeAgent.require(),
+    agent: (command) => activeAgent.require(command),
+    route: (agent, command) => activeAgent.route(agent, command),
+    chat: (project, command, args) => openCopilotChat(chatPrompt(catalystCommand(), project, command, args)),
     trusted: () => vscode.workspace.isTrusted,
     start: (project, command, args, onEvent, agent) =>
       startAgentRun(project, command, args, onEvent, catalystCommand(), agent),
@@ -769,6 +773,7 @@ export function activate(context: vscode.ExtensionContext): void {
           agentBridgeOutputChannel.appendLine(message);
         },
         () => activeAgent.name(),
+        (agent, command) => activeAgent.route(agent, command),
       );
     }),
   );
@@ -778,7 +783,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const picked = await pickCommandAndArgs(host, discoverCommandCandidates(host));
       if (!picked) return;
 
-      // The active agent, never another, headless (vscode-AGENT-000002-UVqkd7cL, REQ-000141-UVqkd7cL).
+      // The active agent, never another (vscode-AGENT-000002-UVqkd7cL, REQ-000141-UVqkd7cL, REQ-000145-UVqkd7cL).
       await runAgentCall(agentCalls, picked.folder.path, picked.cmd.name, picked.args);
     }),
   );
