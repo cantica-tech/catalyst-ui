@@ -1,5 +1,7 @@
 import { whyNotRunnable, type ActiveAgent, type AgentCandidate, type AgentPick } from "catalyst-core";
 
+import { CHAT_AGENT, hasCopilotChat, isHeadlessOnly } from "./copilot-chat.js";
+
 /**
  * Pure pieces of the extension's active agent (REQ-000139-UVqkd7cL, REQ-000141-UVqkd7cL, vscode-AGENT-000002-UVqkd7cL),
  * kept out of the VS Code-bound state so they can be tested without VS Code.
@@ -42,10 +44,14 @@ const WHERE_TO_PICK =
 
 /**
  * What a call refused for want of a runnable agent says (REQ-000141-UVqkd7cL): none picked, or the one in effect cannot
- * be run by `catalyst agent run` here, and why.
+ * be run by `catalyst agent run` here, and why. For a `command` that never goes to a chat, Copilot without its command
+ * line is told so (REQ-000145-UVqkd7cL).
  */
-export function noAgentMessage(active: ActiveAgent, detected: readonly AgentCandidate[]): string {
+export function noAgentMessage(active: ActiveAgent, detected: readonly AgentCandidate[], command?: string): string {
   if (active.kind === "none" && active.source === "not-runnable") {
+    if (command !== undefined && isHeadlessOnly(command) && active.name === CHAT_AGENT && hasCopilotChat(detected)) {
+      return `Catalyst: /${command} never runs in Copilot Chat, and the copilot command line is not on PATH — install it (npm install -g @github/copilot), or ${WHERE_TO_PICK}.`;
+    }
     const found = detected.find((a) => a.id === active.name);
     const why = found ? whyNotRunnable(found) : "catalyst did not report it on this machine";
     return `Catalyst: the agent "${active.name}" cannot run catalyst's calls here (${why ?? "unknown"}) — ${WHERE_TO_PICK}.`;

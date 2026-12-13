@@ -19,6 +19,7 @@ import {
   SYNC_OFFER_DISMISSED_PREFIX,
 } from "../constants.js";
 import type { DeploymentTarget } from "./deployments.js";
+import { openCopilotChat } from "./open-chat.js";
 import { buildInstantiationPrompt, findSiblingFrameworkRepo } from "../framework-discovery.js";
 import type { SyncOffer } from "../sync-offer.js";
 
@@ -115,7 +116,8 @@ export async function offerToInstall(
  * A brand-new deployment still needs a reasoning agent: BOOTSTRAP.md's install procedure has judgment calls
  * (retrofit vs. greenfield, bootstrapping rules from existing code evidence) that are not mechanically scriptable, and
  * the person answers them. It is no catalyst command `catalyst agent run` could carry, so it runs the active agent's
- * own command line, interactively, in a terminal of the editor area — never VS Code's Chat view (REQ-000141-UVqkd7cL):
+ * own command line, interactively, in a terminal of the editor area (REQ-000141-UVqkd7cL) — Copilot alone gets the
+ * prompt in VS Code's Copilot Chat (REQ-000145-UVqkd7cL):
  * the agent's binary started directly with the prompt as its argument (no shell, B-01), in the folder being set up.
  * With no runnable active agent, or one whose CLI it does not know how to start, the prompt is copied to the
  * clipboard instead, saying why.
@@ -147,7 +149,18 @@ export async function offerAgentDrivenInstantiation(
   }
 
   const instruction = buildInstantiationPrompt(frameworkPath, folder.uri.fsPath);
-  const cli = await agent.cli();
+  const cli = await agent.interactive();
+  if ("chat" in cli) {
+    try {
+      await openCopilotChat(instruction);
+    } catch {
+      await vscode.env.clipboard.writeText(instruction);
+      void vscode.window.showInformationMessage(
+        "Catalyst: Copilot Chat could not be opened. The set-up prompt is copied to the clipboard instead: paste it into your agent.",
+      );
+    }
+    return;
+  }
   const args = "refused" in cli ? null : interactiveAgentArgs(cli.id, instruction);
   if ("refused" in cli || args === null) {
     await vscode.env.clipboard.writeText(instruction);

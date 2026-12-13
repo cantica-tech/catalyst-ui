@@ -453,7 +453,7 @@
             "type": "string",
             "default": "",
             "scope": "application",
-            "markdownDescription": "The agent every catalyst call runs with, headless, from its command line (`catalyst agent run --agent`): never VS Code's Chat view. An agent id `catalyst agent status` reports runnable here (`claude-code`, `copilot`, `gemini`, …), `none` for no agent, or empty to follow the first project's `catalyst.toml`. [Select Agent](command:catalyst.selectAgent) lists the agents detected on this machine and in VS Code."
+            "markdownDescription": "The agent every catalyst call runs with, headless, from its command line (`catalyst agent run --agent`). `copilot` is the exception: its calls go to VS Code's Copilot Chat, except upgrades, which always need a command line. An agent id `catalyst agent status` reports runnable here (`claude-code`, `gemini`, …), `copilot` when Copilot Chat is installed, `none` for no agent, or empty to follow the first project's `catalyst.toml`. [Select Agent](command:catalyst.selectAgent) lists the agents detected on this machine and in VS Code."
           }
         },
         "order": 0
