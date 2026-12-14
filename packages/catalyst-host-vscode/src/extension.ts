@@ -459,6 +459,9 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
   });
+  // Until the Instances view is first drawn, the Users view (created at activation) carries the Catalyst icon's
+  // badge, so it shows before the side bar was ever opened (vscode-INSPECTOR-000006-UVqkd7cL).
+  instancesView.setBadgeStandIn(usersView);
   // The title shows the active agent; it is sent again only when it, or what can be picked, changes.
   let shownAgent = "";
   const showAgent = (): void => {

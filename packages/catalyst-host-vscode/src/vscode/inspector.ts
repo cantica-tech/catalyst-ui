@@ -237,6 +237,17 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
     return sidebar;
   }
 
+  /**
+   * How many items the Needs you groups list, over every deployment: the Catalyst icon's badge
+   * (vscode-INSPECTOR-000006-UVqkd7cL). Zero while no one is logged in, since the tree then shows nothing.
+   */
+  needsYouCount(): number {
+    if (!this.someoneLoggedIn) return 0;
+    let count = 0;
+    for (const corpusRoot of this.deployments.keys()) count += this.sidebarOf(corpusRoot)?.needsYou.length ?? 0;
+    return count;
+  }
+
   removeDeployment(corpusRoot: string): void {
     this.deployments.delete(corpusRoot);
     this.sidebars.delete(corpusRoot);

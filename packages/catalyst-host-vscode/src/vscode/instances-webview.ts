@@ -11,6 +11,7 @@ import * as vscode from "vscode";
 
 import { toInstancesNode } from "../instances-serialize.js";
 import { instancesCsp } from "../instances-serialize.js";
+import { needsYouBadge } from "../needs-you-badge.js";
 import type { ChainInspectorProvider, InspectorTreeItem } from "./inspector.js";
 import type { NodeActions } from "./node-actions.js";
 
@@ -62,8 +63,34 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
   ) {
     provider.onDidChangeTreeData((changed) => {
       if (changed?.length) this.patch(changed);
-      else this.schedule();
+      else {
+        this.showBadge();
+        this.schedule();
+      }
     });
+  }
+
+  /**
+   * The Catalyst icon's badge: how many items need the person (vscode-INSPECTOR-000006-UVqkd7cL). Set on the view,
+   * which VS Code draws on the activity-bar icon; it follows the tree whether or not the view is open.
+   */
+  private showBadge(): void {
+    const badge = needsYouBadge(this.provider.needsYouCount());
+    if (this.view) {
+      this.view.badge = badge;
+      if (this.badgeStandIn) this.badgeStandIn.badge = undefined; // one view carries it, never two
+    } else if (this.badgeStandIn) {
+      this.badgeStandIn.badge = badge;
+    }
+  }
+
+  /** A view of the same container that exists from activation: it carries the badge while this view is not drawn. */
+  private badgeStandIn: { badge?: vscode.ViewBadge | undefined } | undefined;
+
+  /** Let `standIn` carry the badge until this view is drawn (VS Code resolves a webview view only once it is shown). */
+  setBadgeStandIn(standIn: { badge?: vscode.ViewBadge | undefined }): void {
+    this.badgeStandIn = standIn;
+    this.showBadge();
   }
 
   get visible(): boolean {
@@ -99,8 +126,10 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
     view.onDidDispose(() => {
       this.view = undefined;
       this.visibility.fire(false);
+      this.showBadge(); // back on the stand-in
     });
     this.visibility.fire(view.visible);
+    this.showBadge();
   }
 
   /**
