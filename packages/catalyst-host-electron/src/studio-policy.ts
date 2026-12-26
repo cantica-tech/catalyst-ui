@@ -33,14 +33,14 @@ export function bundledCatalyst(
 
 /**
  * What the person reads when catalyst cannot be started: when it is not
- * found at all, what to install (R6.20: the app's own copy needs Python 3.11
+ * found at all, what to install (R6.20: the app's own copy needs Python 3.13
  * or later).
  */
 export function serveFailure(err: unknown, shipped: boolean = bundledCatalyst() !== null): string {
   const text = String(err);
   if (!text.includes("ENOENT")) return `catalyst could not serve the Studio: ${text}`;
   return shipped
-    ? "catalyst could not be started: this app carries its own catalyst, which needs Python 3.11 or later on the PATH; install one, or install catalyst itself."
+    ? "catalyst could not be started: this app carries its own catalyst, which needs Python 3.13 or later on the PATH; install one, or install catalyst itself."
     : "catalyst could not be started: it is not installed (the catalyst command, or ~/.catalyst/bin/catalyst).";
 }
 
