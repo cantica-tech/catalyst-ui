@@ -193,7 +193,8 @@ export class InstancesWebview implements vscode.WebviewViewProvider {
     const roots = walk(this.provider.getChildren());
     this.items = items;
     this.ids = ids;
-    this.post({ type: "tree", roots, loggedIn: this.provider.showsInstances });
+    const hidden = this.provider.hiddenDeployments();
+    this.post({ type: "tree", roots, loggedIn: this.provider.showsInstances, ...(hidden.length ? { hidden } : {}) });
   }
 
   /** Only some rows changed (a bug's hourglass turning): their labels alone. */

@@ -34,6 +34,7 @@ function patched(nodes: InstancesNode[], labels: Map<string, string>): Instances
 function App(): ReactElement {
   const [roots, setRoots] = useState<InstancesNode[]>([]);
   const [loggedIn, setLoggedIn] = useState(true);
+  const [hidden, setHidden] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>(saved.expanded ?? {});
   const [selected, setSelected] = useState<string | undefined>();
   // Counts the host's reveals, so revealing the row already selected scrolls to it again (BUG-000050-UVqkd7cL).
@@ -58,6 +59,7 @@ function App(): ReactElement {
       if (m.type === "tree") {
         setRoots(m.roots);
         setLoggedIn(m.loggedIn);
+        setHidden(m.hidden ?? []);
       } else if (m.type === "patch") {
         setRoots((before) => patched(before, new Map(m.nodes.map((n) => [n.id, n.label]))));
       } else if (m.type === "menu") {
@@ -100,6 +102,7 @@ function App(): ReactElement {
       <InstancesTree
         roots={roots}
         loggedIn={loggedIn}
+        hidden={hidden}
         expanded={expanded}
         onExpand={expand}
         selected={selected}

@@ -56,7 +56,8 @@
         {
           "id": "catalystUsers",
           "name": "Users",
-          "icon": "resources/catalyst.svg"
+          "icon": "resources/catalyst.svg",
+          "when": "!catalyst.users.hidden"
         }
       ]
     },

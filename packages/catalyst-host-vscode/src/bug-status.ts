@@ -153,6 +153,14 @@ export function statusPermission(
   };
 }
 
+/**
+ * `permission` in a single-user criterion (BUG-000088-UVqkd7cL): its one person, verified by the account and machine,
+ * may do everything, so when catalyst cannot say who signs — another account or machine — nobody here may.
+ */
+export function singleUserPermission(permission: StatusPermission, person: string): StatusPermission {
+  return permission.state === "unknown" ? { state: "denied", signer: person, reason: permission.reason } : permission;
+}
+
 /** The suffix an entity's context value takes: `.denied` only when catalyst would refuse the signer. */
 export function permissionSuffix(permission: StatusPermission | undefined): "allowed" | "denied" {
   return permission?.state === "denied" ? "denied" : "allowed";

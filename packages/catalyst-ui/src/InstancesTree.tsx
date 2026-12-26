@@ -9,7 +9,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactEle
  */
 export interface InstancesTreeProps {
   roots: InstancesNode[];
+  /** Whether anything may be shown: someone is logged in, or a single-user project is open. */
   loggedIn: boolean;
+  /** The multi-user projects left out until someone logs in, named below the tree with the login. */
+  hidden?: string[];
   /** Rows opened or closed by the person, kept across updates (the view's saved state). */
   expanded: Record<string, boolean>;
   onExpand: (id: string, open: boolean) => void;
@@ -100,7 +103,7 @@ export function ancestorsOf(roots: InstancesNode[], id: string): string[] | unde
 }
 
 export function InstancesTree(props: InstancesTreeProps): ReactElement {
-  const { roots, loggedIn, expanded, selected, revealed = 0 } = props;
+  const { roots, loggedIn, hidden = [], expanded, selected, revealed = 0 } = props;
   const rows = useMemo(() => visibleRows(roots, expanded), [roots, expanded]);
   const ref = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -156,61 +159,73 @@ export function InstancesTree(props: InstancesTreeProps): ReactElement {
   };
 
   return (
-    <div
-      ref={ref}
-      className={INSTANCES_TREE_CLASS}
-      role="tree"
-      tabIndex={0}
-      aria-label="Instances"
-      onKeyDown={onKeyDown}
-      onFocus={() => {
-        setFocused(true);
-        const first = rows.at(0);
-        if (!selected && first) props.onSelect(first.node.id);
-      }}
-      onBlur={() => {
-        setFocused(false);
-      }}
-      data-focused={focused ? "true" : undefined}
-    >
-      {rows.map(({ node, depth }) => {
-        const open = isOpen(node, expanded);
-        const parent = Boolean(node.children?.length);
-        return (
-          <div
-            key={node.id}
-            data-id={node.id}
-            role="treeitem"
-            aria-level={depth + 1}
-            aria-expanded={parent ? open : undefined}
-            aria-selected={node.id === selected}
-            title={node.tooltip}
-            style={{ paddingLeft: depth * 8 + 4 }}
-            onClick={() => {
-              props.onSelect(node.id);
-              if (node.clickable) props.onClick(node.id);
-              else if (parent) props.onExpand(node.id, !open);
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              props.onSelect(node.id);
-              if (node.menu) props.onMenu(node.id, e.clientX, e.clientY);
-            }}
-          >
-            <span
-              className={`twistie codicon ${parent ? (open ? "codicon-chevron-down" : "codicon-chevron-right") : ""}`}
-              onClick={(e) => {
-                if (!parent) return;
-                e.stopPropagation();
-                props.onExpand(node.id, !open);
+    <>
+      <div
+        ref={ref}
+        className={INSTANCES_TREE_CLASS}
+        role="tree"
+        tabIndex={0}
+        aria-label="Instances"
+        onKeyDown={onKeyDown}
+        onFocus={() => {
+          setFocused(true);
+          const first = rows.at(0);
+          if (!selected && first) props.onSelect(first.node.id);
+        }}
+        onBlur={() => {
+          setFocused(false);
+        }}
+        data-focused={focused ? "true" : undefined}
+      >
+        {rows.map(({ node, depth }) => {
+          const open = isOpen(node, expanded);
+          const parent = Boolean(node.children?.length);
+          return (
+            <div
+              key={node.id}
+              data-id={node.id}
+              role="treeitem"
+              aria-level={depth + 1}
+              aria-expanded={parent ? open : undefined}
+              aria-selected={node.id === selected}
+              title={node.tooltip}
+              style={{ paddingLeft: depth * 8 + 4 }}
+              onClick={() => {
+                props.onSelect(node.id);
+                if (node.clickable) props.onClick(node.id);
+                else if (parent) props.onExpand(node.id, !open);
               }}
-            />
-            <span className={`icon codicon ${node.icon ? `codicon-${node.icon}` : ""}`} />
-            <span className="label">{node.label}</span>
-            {node.description ? <span className="description">{node.description}</span> : null}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                props.onSelect(node.id);
+                if (node.menu) props.onMenu(node.id, e.clientX, e.clientY);
+              }}
+            >
+              <span
+                className={`twistie codicon ${parent ? (open ? "codicon-chevron-down" : "codicon-chevron-right") : ""}`}
+                onClick={(e) => {
+                  if (!parent) return;
+                  e.stopPropagation();
+                  props.onExpand(node.id, !open);
+                }}
+              />
+              <span className={`icon codicon ${node.icon ? `codicon-${node.icon}` : ""}`} />
+              <span className="label">{node.label}</span>
+              {node.description ? <span className="description">{node.description}</span> : null}
+            </div>
+          );
+        })}
+      </div>
+      {hidden.length ? (
+        <div className={INSTANCES_TREE_CLASS}>
+          <div className="welcome">
+            Not shown until you log in to catalyst-users: {hidden.join(", ")}.
+            <button type="button" onClick={props.onLogin}>
+              Log In to catalyst-users
+            </button>
           </div>
-        );
-      })}
-    </div>
+        </div>
+      ) : null}
+    </>
   );
 }
