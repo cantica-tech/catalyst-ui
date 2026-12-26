@@ -264,7 +264,7 @@ export function reportFromCheck(check: CatalystCheck, criterionRoot: string, mod
  * launcher (`$CATALYST_HOME/bin/catalyst`, by default under `~/.catalyst`;
  * an editor's environment often lacks the shell's PATH), else `catalyst` on
  * PATH; with no catalyst on PATH, the desktop app's bundled copy
- * (`CATALYST_BUNDLED_PYZ`) run by a Python 3.11 or later, which `probe` checks.
+ * (`CATALYST_BUNDLED_PYZ`) run by a Python 3.13 or later, which `probe` checks.
  */
 export function catalystCommand(probe?: PythonProbe): string[] {
   const bin = process.env.CATALYST_BIN;
@@ -288,12 +288,12 @@ export function onPath(name: string, env: NodeJS.ProcessEnv = process.env, platf
   return dirs.some((dir) => exts.some((ext) => existsSync(join(dir, name + ext))));
 }
 
-/** Whether a Python command is 3.11 or later, which catalyst needs (`tomllib`). */
+/** Whether a Python command is 3.13 or later, which catalyst needs. */
 export type PythonProbe = (command: string[]) => boolean;
 
 const probePython: PythonProbe = (command) => {
   const [cmd, ...pre] = command;
-  const out = spawnSync(cmd, [...pre, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"], {
+  const out = spawnSync(cmd, [...pre, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)"], {
     timeout: 5000,
     shell: false,
   });
@@ -301,8 +301,8 @@ const probePython: PythonProbe = (command) => {
 };
 
 /**
- * The Python that runs catalyst's `.pyz` (3.11 or later): the first of
- * `python3.13`, `python3.12`, `python3.11`, `python3`, `python` and Windows'
+ * The Python that runs catalyst's `.pyz` (3.13 or later): the first of
+ * `python3.13`, `python3.14`, `python3.15`, `python3`, `python` and Windows'
  * `py -3` on `PATH` that is recent enough; null when there is none (macOS's
  * own `python3` is 3.9).
  */
@@ -311,7 +311,7 @@ export function pythonCommand(
   platform = process.platform,
   probe: PythonProbe = probePython,
 ): string[] | null {
-  const candidates = [["python3.13"], ["python3.12"], ["python3.11"], ["python3"], ["python"]];
+  const candidates = [["python3.13"], ["python3.14"], ["python3.15"], ["python3"], ["python"]];
   if (platform === "win32") candidates.push(["py", "-3"]);
   return candidates.find((c) => onPath(c[0], env, platform) && probe(c)) ?? null;
 }

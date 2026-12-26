@@ -27,6 +27,8 @@ import {
   restoreKernelVersion,
   saveModuleLocally,
   startAgentRun,
+  criterionRepoName,
+  isCriterionLinked,
   suggestCriterionBranch,
   UiModuleManager,
   VERIFIED_KERNEL_VERSION,
@@ -81,6 +83,7 @@ import {
   VIEW_ID,
   OPEN_DIRECTORY_COMMAND,
   REFRESH_USERS_COMMAND,
+  USERS_HIDDEN_CONTEXT,
   USERS_LOGGED_IN_CONTEXT,
   USERS_SERVICE_CONTEXT,
   USERS_VIEW_ID,
@@ -90,8 +93,16 @@ import { journalByCorpus, setupDeployment } from "./vscode/deployments.js";
 import { buildNodeDetail, buildReferenceTable, markdownOf, readyToClose, referencesForNode } from "catalyst-app-model";
 import { groupDocument, roleDocument, userDocument } from "./directory.js";
 import { ChainInspectorProvider, type InspectorTreeItem } from "./vscode/inspector.js";
+import { readSingleUser } from "./instances-visibility.js";
 import { buildSearchItems, NO_DEPLOYMENT, NOT_LOGGED_IN, SEARCH_OPTIONS, searchSelection } from "./instance-search.js";
-import { type BugMove, bugStatusCommands, bugTransition, refusalReason, statusPermission } from "./bug-status.js";
+import {
+  type BugMove,
+  bugStatusCommands,
+  bugTransition,
+  refusalReason,
+  singleUserPermission,
+  statusPermission,
+} from "./bug-status.js";
 import { UsersProvider } from "./vscode/users-view.js";
 import {
   httpProbe,
@@ -164,16 +175,16 @@ export function activate(context: vscode.ExtensionContext): void {
   let loggedIn: LoginState;
   let lastUsername = "";
   let loginStateReads = 0;
-  /** Closes every open detail panel; set once the panels exist, below. */
-  let closeDetailPanels = (): void => undefined;
+  /** Closes the detail panels of what may no longer be shown; set once the panels exist, below. */
+  let closeHiddenPanels = (): void => undefined;
   const showLoginState = (who: LoginState): void => {
     loggedIn = who;
     if (who) lastUsername = who.username;
     void vscode.commands.executeCommand("setContext", USERS_LOGGED_IN_CONTEXT, who !== undefined);
-    // The Instances view shows only what the logged-in person can see: with no one, nothing, and no document
-    // stays open (BUG-000049-UhmQ897l).
+    // The Instances view shows only what the logged-in person can see: with no one, no multi-user project, and none
+    // of its documents stays open (BUG-000049-UhmQ897l).
     provider.setLoggedIn(who !== undefined);
-    if (!who) closeDetailPanels();
+    closeHiddenPanels();
     // Who signs may have changed: what they may do in each deployment is read again (REQ-000077-UVqkd7cL).
     refreshStatusPermissions();
     nodeActions.forget();
@@ -192,13 +203,22 @@ export function activate(context: vscode.ExtensionContext): void {
       permissionReads.set(corpusRoot, read);
       void runAction(projectRoot, ["identity", "whoami", "--json"]).then((whoami) => {
         if (permissionReads.get(corpusRoot) !== read) return;
-        provider.setStatusPermission(
-          corpusRoot,
-          statusPermission(whoami, readCatalystPointer(projectRoot)?.role_check),
-        );
+        const permission = statusPermission(whoami, readCatalystPointer(projectRoot)?.role_check);
+        const person = provider.singleUser(corpusRoot);
+        provider.setStatusPermission(corpusRoot, person ? singleUserPermission(permission, person) : permission);
       });
     }
   }
+  /** Hide the Users panel while every open project is single-user: none has catalyst-users (BUG-000088-UVqkd7cL). */
+  const showUsersPanel = (): void => {
+    void vscode.commands.executeCommand("setContext", USERS_HIDDEN_CONTEXT, !provider.showsUsers);
+  };
+  /** Read whether a deployment is single-user, when it opens and when its identity pointer changes. */
+  const readMode = (corpusRoot: string): void => {
+    provider.setSingleUser(corpusRoot, readSingleUser(corpusRoot));
+    showUsersPanel();
+    closeHiddenPanels();
+  };
   /** Ask catalyst-users who is logged in and show it; the latest read wins. Never rejects. */
   const readLoginState = async (): Promise<LoginState> => {
     const read = ++loginStateReads;
@@ -459,6 +479,9 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
   });
+  // Until the Instances view is first drawn, the Users view (created at activation) carries the Catalyst icon's
+  // badge, so it shows before the side bar was ever opened (vscode-INSPECTOR-000006-UVqkd7cL).
+  instancesView.setBadgeStandIn(usersView);
   // The title shows the active agent; it is sent again only when it, or what can be picked, changes.
   let shownAgent = "";
   const showAgent = (): void => {
@@ -622,6 +645,20 @@ export function activate(context: vscode.ExtensionContext): void {
       if (registeredDeployments.has(corpusRoot)) continue;
       const target = { name: deployment.name, path: deployment.projectRoot };
       deploymentTargets.set(corpusRoot, target);
+      readMode(corpusRoot);
+      // `catalyst identity single` or `multi` changes the mode while the project is open
+      const pointer = vscode.workspace.createFileSystemWatcher(
+        new vscode.RelativePattern(vscode.Uri.file(join(corpusRoot, "IAM")), "identity.json"),
+      );
+      const modeChanged = (): void => {
+        readMode(corpusRoot);
+        refreshStatusPermissions(corpusRoot);
+        nodeActions.forget();
+      };
+      pointer.onDidChange(modeChanged);
+      pointer.onDidCreate(modeChanged);
+      pointer.onDidDelete(modeChanged);
+      modeWatchers.set(corpusRoot, pointer);
       registeredDeployments.set(
         corpusRoot,
         setupDeployment(
@@ -646,6 +683,14 @@ export function activate(context: vscode.ExtensionContext): void {
     updateStatusBar();
   }
 
+  /** Each open deployment's watcher of its `IAM/identity.json`: the mode. */
+  const modeWatchers = new Map<string, vscode.FileSystemWatcher>();
+  context.subscriptions.push({
+    dispose: () => {
+      for (const watcher of modeWatchers.values()) watcher.dispose();
+    },
+  });
+
   function teardownDeployment(corpusRoot: string): void {
     const registered = registeredDeployments.get(corpusRoot);
     if (!registered) return;
@@ -656,7 +701,10 @@ export function activate(context: vscode.ExtensionContext): void {
     for (const disposable of registered.disposables) disposable.dispose();
     registeredDeployments.delete(corpusRoot);
     deploymentTargets.delete(corpusRoot);
+    modeWatchers.get(corpusRoot)?.dispose();
+    modeWatchers.delete(corpusRoot);
     provider.removeDeployment(corpusRoot);
+    showUsersPanel();
   }
 
   function teardownFolder(folder: vscode.WorkspaceFolder): void {
@@ -820,14 +868,15 @@ export function activate(context: vscode.ExtensionContext): void {
       // a machine without the criterion, which doesn't apply to a deployment
       // already resolved here.
       const pointer = readCatalystPointer(projectRoot);
-      const statusText = pointer?.repoed
-        ? `Currently linked to ${pointer.catalyst_repo_url ?? pointer.catalyst_repo} (pushing to ${pointer.criterion_branch ?? "an unrecorded branch"}).`
+      const linked = isCriterionLinked(pointer);
+      const statusText = linked
+        ? `Currently linked to ${pointer?.catalyst_repo_url} (pushing to ${pointer?.criterion_branch ?? "an unrecorded branch"}).`
         : "Not yet linked to a criterion repo.";
 
       const name = await vscode.window.showInputBox({
         title: "Set Criterion Repo",
         prompt: `${statusText} Repository name`,
-        value: pointer?.catalyst_repo ?? "",
+        value: criterionRepoName(pointer),
         placeHolder: `${provider.getFolderName(corpusRoot) ?? "project"}-criterion`,
       });
       if (!name) return;
@@ -840,7 +889,7 @@ export function activate(context: vscode.ExtensionContext): void {
       });
       if (!gitInfo) return;
 
-      if (!pointer?.repoed) {
+      if (!linked) {
         const suggested = pointer?.created_by ? suggestCriterionBranch(pointer.created_by) : undefined;
         if (suggested) {
           void vscode.window.showInformationMessage(
@@ -1174,16 +1223,21 @@ export function activate(context: vscode.ExtensionContext): void {
   // last focused — what targetColumn() places a new panel by.
   const panelMeta = new Map<string, { project: string; lastActive: number }>();
   let panelFocusClock = 0;
-  closeDetailPanels = () => {
-    for (const panel of [...detailPanels.values()]) panel.dispose();
-    detailPanels.clear();
-  };
-  context.subscriptions.push({ dispose: closeDetailPanels });
+  context.subscriptions.push({
+    dispose: () => {
+      for (const panel of [...detailPanels.values()]) panel.dispose();
+      detailPanels.clear();
+    },
+  });
 
   // How to rebuild each open panel's payload, and which deployment owns
   // it — so a watcher update can push fresh content (B-10).
   const panelBuilders = new Map<string, () => WebviewPayload | null>();
   const panelOwners = new Map<string, string>();
+  closeHiddenPanels = () => {
+    for (const [key, panel] of [...detailPanels])
+      if (!provider.shows(panelOwners.get(key) ?? DIRECTORY_PANELS)) panel.dispose();
+  };
 
   /** Pushes a rebuilt payload into an open panel without reloading it. */
   function refreshPanel(key: string): void {
@@ -1300,9 +1354,9 @@ export function activate(context: vscode.ExtensionContext): void {
    * panel, never clobbering what was already showing.
    */
   function showDetailPanel(key: string, project: string, title: string, build: () => WebviewPayload | null): void {
-    if (!provider.showsInstances) {
+    if (!provider.shows(project)) {
       void vscode.window.showInformationMessage(NOT_LOGGED_IN);
-      return; // nothing is shown to no one (BUG-000049-UhmQ897l)
+      return; // no multi-user project is shown to no one (BUG-000049-UhmQ897l)
     }
     const payload = build();
     if (!payload) return;

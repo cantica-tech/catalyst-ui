@@ -5,7 +5,7 @@ import { codiconFor } from "../codicons.js";
 import { permissionSuffix, type StatusPermission } from "../bug-status.js";
 import { entityContextValue, isTurningBug, typeSlug } from "../entity-items.js";
 import { Hourglass } from "../hourglass.js";
-import { visibleRoot } from "../instances-visibility.js";
+import { Visibility } from "../instances-visibility.js";
 import type { SearchEntry } from "../instance-search.js";
 import {
   OPEN_BACKLOG_COMMAND,
@@ -166,21 +166,46 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
   }
 
   /**
-   * Whether someone is logged in to catalyst-users (BUG-000049-UhmQ897l): the view shows only what the logged-in
-   * person can see, so with no one logged in — or before catalyst-users has answered — it shows nothing.
+   * What may be shown: a multi-user deployment only while someone is logged in to catalyst-users
+   * (BUG-000049-UhmQ897l), a single-user one always (BUG-000088-UVqkd7cL).
    */
-  private someoneLoggedIn = false;
+  private readonly visibility = new Visibility();
 
-  /** Who is logged in changed: the tree shows the instances, or nothing. */
+  /** Who is logged in changed: the tree shows the multi-user deployments, or not. */
   setLoggedIn(loggedIn: boolean): void {
-    if (this.someoneLoggedIn === loggedIn) return;
-    this.someoneLoggedIn = loggedIn;
+    if (this.visibility.loggedIn === loggedIn) return;
+    this.visibility.loggedIn = loggedIn;
     this.refresh();
   }
 
-  /** Whether the tree shows any instance: only while someone is logged in. */
+  /** A deployment is open, single-user with this person, or multi-user (undefined). */
+  setSingleUser(corpusRoot: string, person: string | undefined): void {
+    if (this.visibility.set(corpusRoot, person)) this.refresh();
+  }
+
+  /** A single-user deployment's one person; undefined for a multi-user one. */
+  singleUser(corpusRoot: string): string | undefined {
+    return this.visibility.personOf(corpusRoot);
+  }
+
+  /** Whether anything of this deployment may be shown now. */
+  shows(corpusRoot: string): boolean {
+    return this.visibility.shows(corpusRoot);
+  }
+
+  /** Whether the tree shows any instance: someone is logged in, or a single-user deployment is open. */
   get showsInstances(): boolean {
-    return this.someoneLoggedIn;
+    return this.visibility.showsInstances;
+  }
+
+  /** Whether the Users panel is shown: not when every open deployment is single-user. */
+  get showsUsers(): boolean {
+    return this.visibility.showsUsers;
+  }
+
+  /** The names of the deployments that need a login to be shown. */
+  hiddenDeployments(): string[] {
+    return [...this.deployments.values()].filter((v) => !this.shows(v.corpusRoot)).map((v) => v.folderName);
   }
 
   /** The Instances view was shown or hidden: a hidden view turns no hourglass. */
@@ -237,10 +262,22 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
     return sidebar;
   }
 
+  /**
+   * How many items the Needs you groups list, over every deployment: the Catalyst icon's badge
+   * (vscode-INSPECTOR-000006-UVqkd7cL), but one the tree does not show while no one is logged in.
+   */
+  needsYouCount(): number {
+    let count = 0;
+    for (const corpusRoot of this.deployments.keys())
+      if (this.shows(corpusRoot)) count += this.sidebarOf(corpusRoot)?.needsYou.length ?? 0;
+    return count;
+  }
+
   removeDeployment(corpusRoot: string): void {
     this.deployments.delete(corpusRoot);
     this.sidebars.delete(corpusRoot);
     this.statusPermissions.delete(corpusRoot);
+    this.visibility.delete(corpusRoot);
     this.refresh();
   }
 
@@ -302,7 +339,10 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
       const view = this.deployments.get(element.corpusRoot);
       // its health and kernel on its own line (REQ-000123-UVqkd7cL)
       const health = healthLine(view?.report, view?.kernel);
-      if (health) item.description = health;
+      // and, single-user, whose it is: there is no login to say so (BUG-000088-UVqkd7cL)
+      const person = this.singleUser(element.corpusRoot);
+      const line = [health, person ? `single-user: ${person}` : undefined].filter(Boolean).join(" · ");
+      if (line) item.description = line;
       return item;
     }
     if (element.type === "unset-folder") {
@@ -588,18 +628,16 @@ export class ChainInspectorProvider implements vscode.TreeDataProvider<Inspector
 
   private childrenOf(element?: InspectorTreeItem): InspectorTreeItem[] {
     if (!element) {
-      const instances: InspectorTreeItem[] = [...this.deployments.values()].map((view) => ({
-        type: "deployment",
-        corpusRoot: view.corpusRoot,
-        folderName: view.folderName,
-      }));
+      const instances: InspectorTreeItem[] = [...this.deployments.values()]
+        .filter((view) => this.shows(view.corpusRoot))
+        .map((view) => ({ type: "deployment", corpusRoot: view.corpusRoot, folderName: view.folderName }));
       const unset: InspectorTreeItem[] = [...this.unsetFolders].map(([folderUri, folderName]) => ({
         type: "unset-folder",
         folderUri,
         folderName,
       }));
-      // With no one logged in, nothing: the view's welcome text offers the login (package.json).
-      return visibleRoot(this.someoneLoggedIn, [...instances, ...unset]);
+      // With no one logged in, only the single-user ones; the view itself offers the login (InstancesTree).
+      return this.showsInstances ? [...instances, ...unset] : [];
     }
     if (element.type === "deployment") {
       const view = this.deployments.get(element.corpusRoot);

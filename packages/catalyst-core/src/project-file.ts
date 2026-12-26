@@ -41,26 +41,90 @@ export function hasProjectFile(directory: string): boolean {
 }
 
 /**
- * The flat `key = value` TOML catalyst writes (no tables): basic strings,
- * booleans, numbers and arrays of those. Comments and blank lines are
- * ignored; anything else makes the file unreadable (`null`).
+ * Where each key of the flat layout is in the sectioned one, by section and
+ * name there: catalyst's own table (`FORMAT.md` §1).
+ */
+const SECTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  project: {
+    name: "project_name",
+    workspace: "workspace",
+    created: "created",
+    created_by: "created_by",
+    updated: "updated",
+  },
+  catalyst: { kernel: "kernel_version", module: "module", agent: "agent" },
+  criterion: {
+    url: "catalyst_repo_url",
+    branch: "criterion_branch",
+    provider: "criterion_provider",
+    provider_api: "criterion_provider_api",
+    share: "share",
+    server: "share_url",
+  },
+  product: { provider: "product_provider", provider_api: "product_provider_api" },
+  journal: { since: "journal_since", strict: "strict_journal" },
+  policy: { enforcement: "governance", role_check: "role_check", analysis_passes: "analysis_passes" },
+  serve: { embed_origins: "embed_origins" },
+};
+
+/** The section that tells the sectioned layout from the flat one; `format` never does. */
+const LAYOUT_SECTION = "project";
+
+/** A TOML value on one line: a string, or what JSON writes the same way. Throws on anything else. */
+function parseValue(text: string): unknown {
+  const literal = /^'([^']*)'\s*(?:#.*)?$/.exec(text);
+  if (literal) return literal[1];
+  const basic = /^("(?:[^"\\]|\\.)*")\s*(?:#.*)?$/.exec(text);
+  // basic strings, true/false, numbers and arrays are valid JSON as catalyst writes them
+  return JSON.parse(basic ? basic[1] : text.replace(/\s+#[^"]*$/, "").trim());
+}
+
+/**
+ * `catalyst.toml`'s fields under their flat keys, from either layout catalyst
+ * writes: flat `key = value` lines, or one section per subject, recognised by
+ * `[project]`. Comments and blank lines are ignored, and so is what a section
+ * holds that is not known here. Outside a section, a line that is no
+ * `key = value` makes the file unreadable (`null`).
  */
 export function parseProjectToml(text: string): Record<string, unknown> | null {
-  const out: Record<string, unknown> = {};
+  const top: Record<string, unknown> = {};
+  const inSections: Record<string, unknown> = {};
+  let section: string | null = null;
+  let sectioned = false;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
+    if (line.startsWith("[")) {
+      if (!line.includes("]")) {
+        if (section === null) return null;
+        continue;
+      }
+      // a nested table or an array of tables is none of the sections known here
+      section = /^\[\s*([A-Za-z0-9_-]+)\s*\]\s*(?:#.*)?$/.exec(line)?.[1] ?? "";
+      sectioned ||= section === LAYOUT_SECTION;
+      continue;
+    }
     const m = /^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(line);
-    if (!m) return null;
-    const value = m[2].replace(/\s+#[^"]*$/, "").trim();
+    if (section === null) {
+      if (!m) return null;
+      try {
+        top[m[1]] = parseValue(m[2]);
+      } catch {
+        return null;
+      }
+      continue;
+    }
+    const names = Object.hasOwn(SECTIONS, section) ? SECTIONS[section] : {};
+    if (!m || !Object.hasOwn(names, m[1])) continue;
     try {
-      // basic strings, true/false, numbers and arrays are valid JSON as catalyst writes them
-      out[m[1]] = JSON.parse(value);
+      const value = parseValue(m[2]);
+      // the origins are a list in a section, a comma-separated string in the flat layout
+      inSections[names[m[1]]] = m[1] === "embed_origins" && Array.isArray(value) ? value.join(", ") : value;
     } catch {
-      return null;
+      // unreadable here: the field is absent, the others still read
     }
   }
-  return out;
+  return sectioned ? { ...top, ...inSections } : top;
 }
 
 /** The project file's fields at `directory`; `null` when there is none or it cannot be parsed. */

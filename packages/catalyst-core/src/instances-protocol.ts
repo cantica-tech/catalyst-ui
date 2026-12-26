@@ -39,7 +39,8 @@ export interface MenuEntry {
 
 /** What the host sends the view. */
 export type InstancesHostMessage =
-  | { type: "tree"; roots: InstancesNode[]; loggedIn: boolean }
+  /** `loggedIn`: whether anything may be shown; `hidden`: the multi-user projects left out until someone logs in. */
+  | { type: "tree"; roots: InstancesNode[]; loggedIn: boolean; hidden?: string[] }
   | { type: "patch"; nodes: { id: string; label: string }[] }
   | { type: "menu"; id: string; x: number; y: number; entries: MenuEntry[] }
   | { type: "reveal"; id: string; focus: boolean }

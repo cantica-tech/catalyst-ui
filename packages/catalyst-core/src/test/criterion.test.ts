@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { branchSafeName, suggestCriterionBranch } from "../criterion.js";
+import { branchSafeName, criterionRepoName, isCriterionLinked, suggestCriterionBranch } from "../criterion.js";
 
 describe("branchSafeName", () => {
   it("lowercases and hyphenates a display name", () => {
@@ -27,5 +27,34 @@ describe("branchSafeName", () => {
 describe("suggestCriterionBranch", () => {
   it("appends .criterion to the branch-safe name", () => {
     expect(suggestCriterionBranch("Olivier Steck")).toBe("olivier-steck.criterion");
+  });
+});
+
+describe("isCriterionLinked", () => {
+  it("goes by the URL, whatever repoed says", () => {
+    const url = "git@example.com:org/app-criterion.git";
+    expect(isCriterionLinked({ project_name: "app", catalyst_repo_url: url })).toBe(true);
+    expect(isCriterionLinked({ project_name: "app", catalyst_repo_url: url, repoed: false })).toBe(true);
+    expect(isCriterionLinked({ project_name: "app", repoed: true })).toBe(false);
+    expect(isCriterionLinked(null)).toBe(false);
+  });
+});
+
+describe("criterionRepoName", () => {
+  it.each([
+    ["git@example.com:org/app-criterion.git", "app-criterion"],
+    ["git@example.com:app-criterion.git", "app-criterion"],
+    ["https://example.com/org/app-criterion/", "app-criterion"],
+    ["/srv/git/app-criterion.git", "app-criterion"],
+  ])("takes it from %s", (url, name) => {
+    expect(criterionRepoName({ project_name: "app", catalyst_repo_url: url })).toBe(name);
+  });
+
+  it("prefers an older file's catalyst_repo, and is empty without either", () => {
+    expect(criterionRepoName({ project_name: "app", catalyst_repo: "named", catalyst_repo_url: "x/y.git" })).toBe(
+      "named",
+    );
+    expect(criterionRepoName({ project_name: "app" })).toBe("");
+    expect(criterionRepoName(null)).toBe("");
   });
 });
