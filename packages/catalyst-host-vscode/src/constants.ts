@@ -60,6 +60,8 @@ export const IAM_LOGIN_COMMAND = "catalyst.iam.login";
 export const IAM_LOGOUT_COMMAND = "catalyst.iam.logout";
 /** The context key that is true while someone is logged in to catalyst-users: the Users panel shows log-out, else log-in. */
 export const USERS_LOGGED_IN_CONTEXT = "catalyst.users.loggedIn";
+/** The context key that hides the Users panel: every open project is single-user, with no catalyst-users to show. */
+export const USERS_HIDDEN_CONTEXT = "catalyst.users.hidden";
 /** Start catalyst-users through catalyst (vscode-IAM-000004-UVqkd7cL, REQ-000126-UVqkd7cL): in the Command Palette. */
 export const IAM_START_PROVIDER_COMMAND = "catalyst.iam.startProvider";
 /** Stop catalyst-users through catalyst, once the person confirms (REQ-000138-UVqkd7cL): in the Palette while it runs. */

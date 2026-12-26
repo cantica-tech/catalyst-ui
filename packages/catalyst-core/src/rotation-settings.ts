@@ -12,7 +12,7 @@ export const ROTATION_PERIODS = ["daily", "weekly", "monthly", "none"] as const;
 /** A rotation period. */
 export type RotationPeriod = (typeof ROTATION_PERIODS)[number];
 
-/** The rotation of catalyst's command logs (`$CATALYST_HOME/logs/<part>/commands.log`). */
+/** The rotation of catalyst's command logs (`$CATALYST_HOME/projects/<part>/logs/commands.log`). */
 export interface LogRotation {
   /** Rotate when this period has passed. */
   period: RotationPeriod;

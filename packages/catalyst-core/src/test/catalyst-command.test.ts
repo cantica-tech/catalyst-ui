@@ -29,9 +29,10 @@ describe("which catalyst runs (R6.20: the desktop app's own copy last)", () => {
     expect(onPath("py", { Path: dir, PATHEXT: ".EXE;.CMD" }, "win32")).toBe(true);
   });
 
-  it("runs a .pyz with the first Python on PATH that is 3.11 or later", () => {
+  it("runs a .pyz with the first Python on PATH that is 3.13 or later", () => {
     const recent = () => true;
-    expect(pythonCommand({ PATH: binDir("python3", "python3.12") }, "linux", recent)).toEqual(["python3.12"]);
+    expect(pythonCommand({ PATH: binDir("python3", "python3.14") }, "linux", recent)).toEqual(["python3.14"]);
+    expect(pythonCommand({ PATH: binDir("python3.15", "python3.13") }, "linux", recent)).toEqual(["python3.13"]);
     expect(pythonCommand({ PATH: binDir("python3", "python") }, "linux", recent)).toEqual(["python3"]);
     expect(pythonCommand({ PATH: binDir("python") }, "linux", recent)).toEqual(["python"]);
     expect(pythonCommand({ Path: binDir("py.EXE"), PATHEXT: ".EXE" }, "win32", recent)).toEqual(["py", "-3"]);
@@ -53,7 +54,7 @@ describe("which catalyst runs (R6.20: the desktop app's own copy last)", () => {
 
     process.env.PATH = binDir("python3");
     expect(catalystCommand(() => true)).toEqual(["python3", pyz]);
-    expect(catalystCommand(() => false)).toEqual(["catalyst"]); // no Python 3.11 or later
+    expect(catalystCommand(() => false)).toEqual(["catalyst"]); // no Python 3.13 or later
 
     process.env.PATH = binDir("python3", "catalyst");
     expect(catalystCommand()).toEqual(["catalyst"]);

@@ -42,7 +42,7 @@ describe("the desktop Studio's window (R6.20)", () => {
 
   it("says what to install when catalyst cannot be started at all", () => {
     const missing = new Error("catalyst serve --local: spawn catalyst ENOENT");
-    expect(serveFailure(missing, true)).toContain("needs Python 3.11 or later");
+    expect(serveFailure(missing, true)).toContain("needs Python 3.13 or later");
     expect(serveFailure(missing, false)).toContain("it is not installed");
     expect(serveFailure(new Error("exited with 2: no deployment"), true)).toBe(
       "catalyst could not serve the Studio: Error: exited with 2: no deployment",

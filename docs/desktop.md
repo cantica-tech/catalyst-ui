@@ -14,7 +14,7 @@ credentials are set up below; until then it is built unsigned and the run says s
 The app runs `catalyst serve --local` as its sidecar. It uses the machine's `catalyst` when there is one
 (`CATALYST_BIN`, `~/.catalyst/bin/catalyst`, or `catalyst` on the `PATH`); otherwise it runs its own copy, the
 `catalyst.pyz` of the kernel named in `packages/catalyst-host-electron/catalyst-version.txt`, which the `Desktop`
-workflow downloads from the public distribution repository (`cantica-tech/cantica-tech`). That copy needs Python 3.11
+workflow downloads from the public distribution repository (`cantica-tech/cantica-tech`). That copy needs Python 3.13
 or later on the `PATH` (macOS's own `python3` is 3.9); without one, the app says what to install. Raise
 `catalyst-version.txt` once a kernel release is published there (0.119.2 now, after UI 0.69.0 shipped 0.119.1); a test keeps it
 equal to the kernel of catalyst-core's vendored `spec/`.

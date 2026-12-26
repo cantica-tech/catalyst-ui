@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { resolveAgentLaunch } from "../agent-launch.js";
 import { readCatalystPointer, resolveCorpusRoot } from "../discover.js";
 import { findProjectFile, hasProjectFile, homeCriterion, parseProjectToml, readProjectFile } from "../project-file.js";
 import { hasPointer } from "../workspace.js";
@@ -30,6 +31,74 @@ repoed = true
 catalyst_repo_url = "git@example.com:org/app-criterion.git"
 `;
 
+/** Every key catalyst writes, flat. */
+const FLAT = `# catalyst project file
+format = "1.0-rc"
+project_name = "app"
+workspace = "fleet"
+created = "2026-01-02"
+created_by = "Ada Lovelace"
+updated = "2026-03-04"
+kernel_version = "0.139.0"
+module = "software-engineering"
+agent = "claude-code"
+catalyst_repo_url = "git@example.com:org/app-criterion.git"
+criterion_branch = "shared"
+criterion_provider = "github"
+criterion_provider_api = "https://api.example.com"
+share = "serve"
+share_url = "https://serve.example.com"
+product_provider = "gitlab"
+product_provider_api = "https://gitlab.example.com/api"
+journal_since = "abc123"
+strict_journal = true
+governance = "warn"
+role_check = "warn"
+analysis_passes = 2
+embed_origins = "https://a.example, https://b.example"
+`;
+
+/** The same project, one section per subject. */
+const SECTIONED = `# catalyst project file
+format = "1.0-rc"
+
+[project]
+name = "app"
+workspace = "fleet"
+created = "2026-01-02"
+created_by = "Ada Lovelace"
+updated = "2026-03-04"
+
+[catalyst]
+kernel = "0.139.0"
+module = "software-engineering"
+agent = "claude-code"
+
+[criterion] # where it is shared
+url = "git@example.com:org/app-criterion.git"
+branch = "shared"
+provider = "github"
+provider_api = "https://api.example.com"
+share = "serve"
+server = "https://serve.example.com"
+
+[product]
+provider = "gitlab"
+provider_api = "https://gitlab.example.com/api"
+
+[journal]
+since = "abc123"
+strict = true
+
+[policy]
+enforcement = "warn"
+role_check = "warn"
+analysis_passes = 2
+
+[serve]
+embed_origins = ["https://a.example", "https://b.example"]
+`;
+
 describe("the project file", () => {
   it("parses the flat TOML catalyst writes", () => {
     expect(parseProjectToml(TOML)).toEqual({
@@ -38,7 +107,56 @@ describe("the project file", () => {
       repoed: true,
       catalyst_repo_url: "git@example.com:org/app-criterion.git",
     });
-    expect(parseProjectToml("[table]\nx = 1\n")).toBeNull();
+    expect(parseProjectToml("not a key and a value\n")).toBeNull();
+    expect(parseProjectToml("[project\n")).toBeNull();
+  });
+
+  it("reads the same fields from both layouts", () => {
+    const flat = parseProjectToml(FLAT);
+    expect(Object.keys(flat ?? {})).toHaveLength(23);
+    expect(parseProjectToml(SECTIONED)).toEqual(flat);
+    expect(parseProjectToml(SECTIONED.replaceAll("\n", "\r\n"))).toEqual(flat);
+  });
+
+  it("tells the layout by [project], never by format", () => {
+    expect(parseProjectToml('format = "1.0"\nproject_name = "app"\n[criterion]\nurl = "x"\n')).toEqual({
+      format: "1.0",
+      project_name: "app",
+    });
+  });
+
+  it("ignores the sections and keys it does not know", () => {
+    const unknown = `
+[parts.api]
+path = "services/api"
+name = "not the project"
+
+[[extra]]
+name = "nor this"
+
+[toString]
+since = 2026-01-02
+list = [
+  "a",
+]
+`;
+    const motto = SECTIONED.replace("[project]\n", '[project]\nmotto = 2026-01-02\nconstructor = "x"\n');
+    expect(parseProjectToml(motto + unknown)).toEqual(parseProjectToml(FLAT));
+  });
+
+  it("reads a hand-written comment or literal string", () => {
+    const text = `[project]\nname = "a#b" # the "real" name\n[catalyst]\nagent = 'codex' # ours\n`;
+    expect(parseProjectToml(text)).toEqual({ project_name: "a#b", agent: "codex" });
+  });
+
+  it("finds a sectioned project's pointer, agent and criterion", () => {
+    const project = join(scratch, "p");
+    mkdirSync(project);
+    writeFileSync(join(project, "catalyst.toml"), SECTIONED);
+    mkdirSync(homeCriterion("app"), { recursive: true });
+    expect(resolveCorpusRoot(project)).toBe(homeCriterion("app"));
+    expect(readCatalystPointer(project)?.kernel_version).toBe("0.139.0");
+    expect(resolveAgentLaunch(project)).toMatchObject({ ok: true, agentId: "claude-code" });
   });
 
   it("prefers catalyst.toml over a legacy pointer, and reads either", () => {

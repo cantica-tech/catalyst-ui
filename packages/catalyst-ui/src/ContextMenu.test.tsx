@@ -254,4 +254,29 @@ describe("InstancesTree (REQ-000125)", () => {
     });
     expect(onLogin).toHaveBeenCalled();
   });
+
+  it("shows the single-user projects, and the login for the others, while no one is logged in (BUG-000088-UVqkd7cL)", () => {
+    const onLogin = vi.fn();
+    act(() => {
+      root.render(
+        <InstancesTree
+          roots={TREE}
+          loggedIn
+          hidden={["shop", "billing"]}
+          expanded={{}}
+          onExpand={vi.fn()}
+          onSelect={vi.fn()}
+          onClick={vi.fn()}
+          onMenu={vi.fn()}
+          onLogin={onLogin}
+        />,
+      );
+    });
+    expect(document.querySelector('[role="treeitem"]')).not.toBeNull();
+    expect(one(".welcome").textContent).toContain("shop, billing");
+    act(() => {
+      one(".welcome button").click();
+    });
+    expect(onLogin).toHaveBeenCalled();
+  });
 });

@@ -88,9 +88,8 @@ export function resolveCorpusRoot(projectRoot: string): string | null {
 
 /**
  * Reads the full `*.catalyst` pointer at a project's root — everything
- * `resolveCorpusRoot` doesn't expose, e.g. the repoed-criterion fields
- * (`repoed`, `catalyst_repo`, `catalyst_repo_url`, `criterion_branch`,
- * `created_by`). `null` under the same conditions as `resolveCorpusRoot`.
+ * `resolveCorpusRoot` doesn't expose, e.g. the criterion's repository
+ * (`catalyst_repo_url`, `criterion_branch`) and `created_by`. `null` under the same conditions as `resolveCorpusRoot`.
  */
 export function readCatalystPointer(projectRoot: string): CatalystPointer | null {
   return readPointerFile(projectRoot);
