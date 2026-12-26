@@ -27,6 +27,8 @@ import {
   restoreKernelVersion,
   saveModuleLocally,
   startAgentRun,
+  criterionRepoName,
+  isCriterionLinked,
   suggestCriterionBranch,
   UiModuleManager,
   VERIFIED_KERNEL_VERSION,
@@ -823,14 +825,15 @@ export function activate(context: vscode.ExtensionContext): void {
       // a machine without the criterion, which doesn't apply to a deployment
       // already resolved here.
       const pointer = readCatalystPointer(projectRoot);
-      const statusText = pointer?.repoed
-        ? `Currently linked to ${pointer.catalyst_repo_url ?? pointer.catalyst_repo} (pushing to ${pointer.criterion_branch ?? "an unrecorded branch"}).`
+      const linked = isCriterionLinked(pointer);
+      const statusText = linked
+        ? `Currently linked to ${pointer?.catalyst_repo_url} (pushing to ${pointer?.criterion_branch ?? "an unrecorded branch"}).`
         : "Not yet linked to a criterion repo.";
 
       const name = await vscode.window.showInputBox({
         title: "Set Criterion Repo",
         prompt: `${statusText} Repository name`,
-        value: pointer?.catalyst_repo ?? "",
+        value: criterionRepoName(pointer),
         placeHolder: `${provider.getFolderName(corpusRoot) ?? "project"}-criterion`,
       });
       if (!name) return;
@@ -843,7 +846,7 @@ export function activate(context: vscode.ExtensionContext): void {
       });
       if (!gitInfo) return;
 
-      if (!pointer?.repoed) {
+      if (!linked) {
         const suggested = pointer?.created_by ? suggestCriterionBranch(pointer.created_by) : undefined;
         if (suggested) {
           void vscode.window.showInformationMessage(

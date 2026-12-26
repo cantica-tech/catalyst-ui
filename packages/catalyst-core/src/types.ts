@@ -377,7 +377,9 @@ export interface CatalystPointer {
   kernel_version?: string;
   /** The active process module's id (MODULE-SPECIFICATION), if declared. */
   module?: string;
+  /** In older files only, and ignored: a criterion is linked when `catalyst_repo_url` is there. */
   repoed?: boolean;
+  /** In older files only: the URL holds the repository's name. */
   catalyst_repo?: string;
   catalyst_repo_url?: string;
   criterion_branch?: string;

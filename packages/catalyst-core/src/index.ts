@@ -42,7 +42,7 @@ export {
   type RunCatalyst,
   type SlashCommandSpec,
 } from "./commands-discovery.js";
-export { branchSafeName, suggestCriterionBranch } from "./criterion.js";
+export { branchSafeName, criterionRepoName, isCriterionLinked, suggestCriterionBranch } from "./criterion.js";
 export {
   claudeCodeStoragePath,
   hasCatalystPointer,
