@@ -302,7 +302,7 @@ const probePython: PythonProbe = (command) => {
 
 /**
  * The Python that runs catalyst's `.pyz` (3.13 or later): the first of
- * `python3.15`, `python3.14`, `python3.13`, `python3`, `python` and Windows'
+ * `python3.13`, `python3.14`, `python3.15`, `python3`, `python` and Windows'
  * `py -3` on `PATH` that is recent enough; null when there is none (macOS's
  * own `python3` is 3.9).
  */
@@ -311,7 +311,7 @@ export function pythonCommand(
   platform = process.platform,
   probe: PythonProbe = probePython,
 ): string[] | null {
-  const candidates = [["python3.15"], ["python3.14"], ["python3.13"], ["python3"], ["python"]];
+  const candidates = [["python3.13"], ["python3.14"], ["python3.15"], ["python3"], ["python"]];
   if (platform === "win32") candidates.push(["py", "-3"]);
   return candidates.find((c) => onPath(c[0], env, platform) && probe(c)) ?? null;
 }
