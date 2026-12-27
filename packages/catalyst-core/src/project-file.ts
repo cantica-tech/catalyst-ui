@@ -7,7 +7,9 @@ import { join } from "node:path";
  * `catalyst.toml` at the project root names the project and pins its
  * versions, never a path; deployments made before it carry `<name>.catalyst`
  * (JSON), still read. Both read into the same flat record (the legacy
- * pointer's keys), so callers never care which file a project has.
+ * pointer's keys), so callers never care which file a project has. A
+ * `catalyst.toml` in the old layout, those keys with no section, is not read
+ * (kernel fw-STRUCTURE-000042).
  */
 export const PROJECT_FILE = "catalyst.toml";
 const LEGACY_SUFFIX = ".catalyst";
@@ -41,8 +43,8 @@ export function hasProjectFile(directory: string): boolean {
 }
 
 /**
- * Where each key of the flat layout is in the sectioned one, by section and
- * name there: catalyst's own table (`FORMAT.md` §1).
+ * Where each field is in `catalyst.toml`, by section and name there:
+ * catalyst's own table (`FORMAT.md` §1).
  */
 const SECTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   project: {
@@ -67,8 +69,11 @@ const SECTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   serve: { embed_origins: "embed_origins" },
 };
 
-/** The section that tells the sectioned layout from the flat one; `format` never does. */
+/** The section every `catalyst.toml` has, unless it is in the old layout. */
 const LAYOUT_SECTION = "project";
+
+/** The keys that were at the top level in the old layout. */
+const OLD_KEYS: ReadonlySet<string> = new Set(Object.values(SECTIONS).flatMap((names) => Object.values(names)));
 
 /** A TOML value on one line: a string, or what JSON writes the same way. Throws on anything else. */
 function parseValue(text: string): unknown {
@@ -80,13 +85,18 @@ function parseValue(text: string): unknown {
 }
 
 /**
- * `catalyst.toml`'s fields under their flat keys, from either layout catalyst
- * writes: flat `key = value` lines, or one section per subject, recognised by
- * `[project]`. Comments and blank lines are ignored, and so is what a section
- * holds that is not known here. Outside a section, a line that is no
- * `key = value` makes the file unreadable (`null`).
+ * `catalyst.toml`'s fields under their flat keys, from its sections. Comments
+ * and blank lines are ignored, and so is what a section holds that is not
+ * known here. `null` when it cannot be read: a line outside a section that is
+ * no `key = value`, or the old layout.
  */
 export function parseProjectToml(text: string): Record<string, unknown> | null {
+  const parsed = parseToml(text);
+  return parsed && !parsed.old ? parsed.fields : null;
+}
+
+/** `parseProjectToml`'s work, and whether the file is in the old layout, whole or in part, as catalyst tells it. */
+function parseToml(text: string): { fields: Record<string, unknown>; old: boolean } | null {
   const top: Record<string, unknown> = {};
   const inSections: Record<string, unknown> = {};
   let section: string | null = null;
@@ -118,13 +128,25 @@ export function parseProjectToml(text: string): Record<string, unknown> | null {
     if (!m || !Object.hasOwn(names, m[1])) continue;
     try {
       const value = parseValue(m[2]);
-      // the origins are a list in a section, a comma-separated string in the flat layout
+      // the origins are a list in the file, a comma-separated string in the record
       inSections[names[m[1]]] = m[1] === "embed_origins" && Array.isArray(value) ? value.join(", ") : value;
     } catch {
       // unreadable here: the field is absent, the others still read
     }
   }
-  return sectioned ? { ...top, ...inSections } : top;
+  const old = Object.keys(top).some((key) => OLD_KEYS.has(key)) || (!sectioned && typeof top.name === "string");
+  return { fields: { ...top, ...inSections }, old };
+}
+
+/** Whether `directory`'s `catalyst.toml` is in the old layout, which only catalyst's migration reads. */
+export function inOldLayout(directory: string): boolean {
+  const path = findProjectFile(directory);
+  if (!path?.endsWith(PROJECT_FILE)) return false;
+  try {
+    return parseToml(readFileSync(path, "utf8"))?.old ?? false;
+  } catch {
+    return false;
+  }
 }
 
 /** The project file's fields at `directory`; `null` when there is none or it cannot be parsed. */

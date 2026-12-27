@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 import { KERNEL_VERSION_FLOOR } from "./kernel-version.js";
-import { homeCriterion, projectName, readProjectFile } from "./project-file.js";
+import { homeCriterion, inOldLayout, projectName, readProjectFile } from "./project-file.js";
 import type { CatalystPointer } from "./types.js";
 import { satisfiesVersionSpecifier } from "./versioning.js";
 
@@ -65,6 +65,8 @@ function isDirectory(path: string): boolean {
  */
 export function resolveCorpusRoot(projectRoot: string): string | null {
   // 0. The home store (kernel ADR-010): <catalyst home>/projects/<name>/criterion
+  // Nothing else is tried for a file in the old layout: what it names is not read.
+  if (inOldLayout(projectRoot)) return null;
   const name = projectName(readProjectFile(projectRoot));
   if (name && isDirectory(homeCriterion(name))) return homeCriterion(name);
 
@@ -108,7 +110,7 @@ export function readCatalystPointer(projectRoot: string): CatalystPointer | null
  * not a fresh install offered on top.
  */
 export function hasCatalystPointer(projectRoot: string): boolean {
-  return readPointerFile(projectRoot) !== null;
+  return readPointerFile(projectRoot) !== null || inOldLayout(projectRoot);
 }
 
 /**
@@ -154,12 +156,17 @@ export function meetsRequiredKernelVersion(deployedVersion: string | null): bool
  * fallback location, resolves); `dangling` (`.criterion` is a symlink whose
  * target does not exist here — typically the agent-owned space of another
  * machine, as seen from a dev container, WSL or SSH); `missing` (no
- * `.criterion` at all, and no fallback).
+ * `.criterion` at all, and no fallback); `old-layout` (its `catalyst.toml`
+ * has no sections, so the criterion it names is not read).
  */
 export type WorkingCopyState =
-  { state: "reachable"; path: string } | { state: "dangling"; target: string } | { state: "missing" };
+  | { state: "reachable"; path: string }
+  | { state: "dangling"; target: string }
+  | { state: "missing" }
+  | { state: "old-layout" };
 
 export function workingCopyState(projectRoot: string): WorkingCopyState {
+  if (inOldLayout(projectRoot)) return { state: "old-layout" };
   const resolved = resolveCorpusRoot(projectRoot);
   if (resolved) return { state: "reachable", path: resolved };
   const link = join(projectRoot, ".criterion");

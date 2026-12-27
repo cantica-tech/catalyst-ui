@@ -130,7 +130,14 @@ import {
   systemWhoami,
 } from "./iam.js";
 import { PANEL_GROUPING_SETTING, readGrouping, targetColumn, type OpenDetailPanel } from "./panel-groups.js";
-import { devcontainerMount, environmentLabel, unreachableAdvice } from "./remote.js";
+import {
+  CONVERT_COMMAND,
+  devcontainerMount,
+  environmentLabel,
+  oldLayoutAdvice,
+  unreachableAdvice,
+  type UnreachableAdvice,
+} from "./remote.js";
 import { renderWebviewHtml } from "./vscode/webview-html.js";
 import {
   panelKeysFor,
@@ -517,14 +524,19 @@ export function activate(context: vscode.ExtensionContext): void {
   // environment without the installing machine's agent-owned space) is
   // reported once, with the fix that fits (REQ-000016-UVqkd7cL).
   const reportedUnreachable = new Set<string>();
-  function reportUnreachable(name: string, projectRoot: string, target: string | undefined): void {
+  function reportUnreachable(
+    name: string,
+    projectRoot: string,
+    target: string | undefined,
+    advice: UnreachableAdvice = unreachableAdvice(name, target, vscode.env.remoteName),
+  ): void {
     if (reportedUnreachable.has(projectRoot)) return;
     reportedUnreachable.add(projectRoot);
-    const advice = unreachableAdvice(name, target, vscode.env.remoteName);
     const labels: Record<string, string> = {
       "copy-mount": "Copy devcontainer mount",
       share: "Share with /share create",
       open: "Run catalyst open",
+      "copy-convert": "Copy command",
     };
     void vscode.window
       .showWarningMessage(advice.message, ...advice.actions.map((a) => labels[a]))
@@ -534,6 +546,10 @@ export function activate(context: vscode.ExtensionContext): void {
           void vscode.window.showInformationMessage(
             "Copied a devcontainer.json mounts entry: add it, then rebuild the container.",
           );
+        } else if (choice === labels["copy-convert"]) {
+          await vscode.env.clipboard.writeText(CONVERT_COMMAND);
+          // Short: with no button, VS Code shows only one line of it.
+          void vscode.window.showInformationMessage(`Copied. Run it in "${name}", then reload the window.`);
         } else if (choice === labels.open) {
           // The kernel readies the criterion (law L5): this never clones one itself (REQ-000074-UVqkd7cL).
           const result = await vscode.window.withProgress(
@@ -637,7 +653,12 @@ export function activate(context: vscode.ExtensionContext): void {
     for (const deployment of found) {
       const wc = workingCopyState(deployment.projectRoot);
       if (wc.state !== "reachable") {
-        reportUnreachable(deployment.name, deployment.projectRoot, wc.state === "dangling" ? wc.target : undefined);
+        reportUnreachable(
+          deployment.name,
+          deployment.projectRoot,
+          wc.state === "dangling" ? wc.target : undefined,
+          wc.state === "old-layout" ? oldLayoutAdvice(deployment.name) : undefined,
+        );
         continue;
       }
       const corpusRoot = wc.path;
