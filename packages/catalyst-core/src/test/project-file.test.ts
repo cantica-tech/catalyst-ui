@@ -5,8 +5,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { resolveAgentLaunch } from "../agent-launch.js";
-import { readCatalystPointer, resolveCorpusRoot } from "../discover.js";
-import { findProjectFile, hasProjectFile, homeCriterion, parseProjectToml, readProjectFile } from "../project-file.js";
+import { hasCatalystPointer, readCatalystPointer, resolveCorpusRoot, workingCopyState } from "../discover.js";
+import {
+  findProjectFile,
+  hasProjectFile,
+  homeCriterion,
+  inOldLayout,
+  parseProjectToml,
+  readProjectFile,
+} from "../project-file.js";
 import { hasPointer } from "../workspace.js";
 
 let scratch: string;
@@ -24,41 +31,42 @@ afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-const TOML = `# catalyst project file: names this project's criterion. Never a path.
+/** A file in the old layout, which is not read. */
+const OLD = `# catalyst project file: names this project's criterion. Never a path.
 project_name = "app"
 kernel_version = "0.48.0"
 repoed = true
 catalyst_repo_url = "git@example.com:org/app-criterion.git"
 `;
 
-/** Every key catalyst writes, flat. */
-const FLAT = `# catalyst project file
-format = "1.0-rc"
-project_name = "app"
-workspace = "fleet"
-created = "2026-01-02"
-created_by = "Ada Lovelace"
-updated = "2026-03-04"
-kernel_version = "0.139.0"
-module = "software-engineering"
-agent = "claude-code"
-catalyst_repo_url = "git@example.com:org/app-criterion.git"
-criterion_branch = "shared"
-criterion_provider = "github"
-criterion_provider_api = "https://api.example.com"
-share = "serve"
-share_url = "https://serve.example.com"
-product_provider = "gitlab"
-product_provider_api = "https://gitlab.example.com/api"
-journal_since = "abc123"
-strict_journal = true
-governance = "warn"
-role_check = "warn"
-analysis_passes = 2
-embed_origins = "https://a.example, https://b.example"
-`;
+/** Every field of a project file, as it is read. */
+const FIELDS = {
+  format: "1.0-rc",
+  project_name: "app",
+  workspace: "fleet",
+  created: "2026-01-02",
+  created_by: "Ada Lovelace",
+  updated: "2026-03-04",
+  kernel_version: "0.139.0",
+  module: "software-engineering",
+  agent: "claude-code",
+  catalyst_repo_url: "git@example.com:org/app-criterion.git",
+  criterion_branch: "shared",
+  criterion_provider: "github",
+  criterion_provider_api: "https://api.example.com",
+  share: "serve",
+  share_url: "https://serve.example.com",
+  product_provider: "gitlab",
+  product_provider_api: "https://gitlab.example.com/api",
+  journal_since: "abc123",
+  strict_journal: true,
+  governance: "warn",
+  role_check: "warn",
+  analysis_passes: 2,
+  embed_origins: "https://a.example, https://b.example",
+};
 
-/** The same project, one section per subject. */
+/** The file those fields are read from. */
 const SECTIONED = `# catalyst project file
 format = "1.0-rc"
 
@@ -100,29 +108,32 @@ embed_origins = ["https://a.example", "https://b.example"]
 `;
 
 describe("the project file", () => {
-  it("parses the flat TOML catalyst writes", () => {
-    expect(parseProjectToml(TOML)).toEqual({
-      project_name: "app",
-      kernel_version: "0.48.0",
-      repoed: true,
-      catalyst_repo_url: "git@example.com:org/app-criterion.git",
-    });
+  it("reads every field from its section", () => {
+    expect(Object.keys(FIELDS)).toHaveLength(23);
+    expect(parseProjectToml(SECTIONED)).toEqual(FIELDS);
+    expect(parseProjectToml(SECTIONED.replaceAll("\n", "\r\n"))).toEqual(FIELDS);
     expect(parseProjectToml("not a key and a value\n")).toBeNull();
     expect(parseProjectToml("[project\n")).toBeNull();
   });
 
-  it("reads the same fields from both layouts", () => {
-    const flat = parseProjectToml(FLAT);
-    expect(Object.keys(flat ?? {})).toHaveLength(23);
-    expect(parseProjectToml(SECTIONED)).toEqual(flat);
-    expect(parseProjectToml(SECTIONED.replaceAll("\n", "\r\n"))).toEqual(flat);
-  });
-
-  it("tells the layout by [project], never by format", () => {
-    expect(parseProjectToml('format = "1.0"\nproject_name = "app"\n[criterion]\nurl = "x"\n')).toEqual({
-      format: "1.0",
-      project_name: "app",
-    });
+  it("does not read the old layout, and says a project has it", () => {
+    const project = join(scratch, "p");
+    mkdirSync(join(project, ".criterion"), { recursive: true });
+    mkdirSync(homeCriterion("app"), { recursive: true });
+    const mixed = `agent = "codex"\n[project]\nname = "app"\n`; // one key left at the top
+    for (const text of [OLD, `name = "app"\n`, `project_name = "app"\n[criterion]\nurl = "x"\n`, mixed]) {
+      writeFileSync(join(project, "catalyst.toml"), text);
+      expect(parseProjectToml(text)).toBeNull();
+      expect(inOldLayout(project)).toBe(true);
+      expect(readCatalystPointer(project)).toBeNull();
+      expect(resolveCorpusRoot(project)).toBeNull(); // not even the legacy .criterion beside it
+      expect(workingCopyState(project)).toEqual({ state: "old-layout" });
+      expect(hasPointer(project) && hasCatalystPointer(project)).toBe(true); // so never offered an install
+    }
+    writeFileSync(join(project, "catalyst.toml"), SECTIONED);
+    expect(inOldLayout(project)).toBe(false);
+    expect(workingCopyState(project).state).toBe("reachable");
+    expect(inOldLayout(join(scratch, "none"))).toBe(false);
   });
 
   it("ignores the sections and keys it does not know", () => {
@@ -141,7 +152,7 @@ list = [
 ]
 `;
     const motto = SECTIONED.replace("[project]\n", '[project]\nmotto = 2026-01-02\nconstructor = "x"\n');
-    expect(parseProjectToml(motto + unknown)).toEqual(parseProjectToml(FLAT));
+    expect(parseProjectToml(motto + unknown)).toEqual(FIELDS);
   });
 
   it("reads a hand-written comment or literal string", () => {
@@ -149,7 +160,7 @@ list = [
     expect(parseProjectToml(text)).toEqual({ project_name: "a#b", agent: "codex" });
   });
 
-  it("finds a sectioned project's pointer, agent and criterion", () => {
+  it("finds a project's pointer, agent and criterion", () => {
     const project = join(scratch, "p");
     mkdirSync(project);
     writeFileSync(join(project, "catalyst.toml"), SECTIONED);
@@ -164,7 +175,7 @@ list = [
     mkdirSync(project);
     writeFileSync(join(project, "app.catalyst"), JSON.stringify({ project_name: "old" }));
     expect(readProjectFile(project)?.project_name).toBe("old");
-    writeFileSync(join(project, "catalyst.toml"), TOML);
+    writeFileSync(join(project, "catalyst.toml"), SECTIONED);
     expect(findProjectFile(project)?.endsWith("catalyst.toml")).toBe(true);
     expect(readCatalystPointer(project)?.project_name).toBe("app");
     expect(hasProjectFile(project) && hasPointer(project)).toBe(true);
@@ -173,7 +184,7 @@ list = [
   it("resolves the home store before a legacy .criterion", () => {
     const project = join(scratch, "p");
     mkdirSync(join(project, ".criterion"), { recursive: true });
-    writeFileSync(join(project, "catalyst.toml"), TOML);
+    writeFileSync(join(project, "catalyst.toml"), SECTIONED);
     expect(resolveCorpusRoot(project)).toBe(join(project, ".criterion"));
     mkdirSync(homeCriterion("app"), { recursive: true });
     expect(resolveCorpusRoot(project)).toBe(homeCriterion("app"));

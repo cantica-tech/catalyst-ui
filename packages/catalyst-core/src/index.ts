@@ -93,6 +93,7 @@ export {
   catalystHome,
   findProjectFile,
   hasProjectFile,
+  inOldLayout,
   homeCriterion,
   parseProjectToml,
   projectName,

@@ -41,6 +41,14 @@ export interface UnreachableAdvice {
   actions: UnreachableAction[];
 }
 
+/** What to tell the user about a project whose `catalyst.toml` is in the old layout: only catalyst converts it. */
+export function oldLayoutAdvice(name: string): UnreachableAdvice {
+  return {
+    message: `"${name}" has a catalyst.toml in catalyst's old layout, without sections, which Catalyst no longer reads. Run "catalyst migrate --apply --sections" in the project to convert it (with catalyst 0.140.0 or later: sync an older project first), then reload the window.`,
+    actions: [],
+  };
+}
+
 /**
  * What to tell the user about a deployment whose criterion is not
  * reachable here: `target` is a legacy `.criterion` symlink's dangling

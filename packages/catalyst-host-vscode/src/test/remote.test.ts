@@ -1,6 +1,6 @@
 import * as assert from "assert";
 
-import { devcontainerMount, environmentLabel, unreachableAdvice } from "../remote.js";
+import { devcontainerMount, environmentLabel, oldLayoutAdvice, unreachableAdvice } from "../remote.js";
 
 describe("remote environments (REQ-000016)", () => {
   it("names the environment", () => {
@@ -17,6 +17,12 @@ describe("remote environments (REQ-000016)", () => {
       devcontainerMount("/Users/ada/.claude/projects/x/.criterion"),
       '"mounts": ["source=/Users/ada/.claude/projects/x/.criterion,target=/Users/ada/.claude/projects/x/.criterion,type=bind"]',
     );
+  });
+
+  it("says what converts a catalyst.toml in the old layout", () => {
+    const advice = oldLayoutAdvice("app");
+    assert.deepStrictEqual(advice.actions, []); // the project's own catalyst may be too old to convert it
+    assert.ok(advice.message.includes('"app"') && advice.message.includes("catalyst migrate --apply --sections"));
   });
 
   it("offers the mount in a dev container, sharing everywhere", () => {

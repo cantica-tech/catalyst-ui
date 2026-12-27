@@ -1,5 +1,5 @@
 // The step of .github/workflows/ci.yml that finds the criterion to clone: its inline Python, run on a catalyst.toml
-// in each layout (REQ-000147-UVqkd7cL).
+// (REQ-000147-UVqkd7cL).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,17 +28,12 @@ function found(toml) {
   }
 }
 
-test("the criterion is the same from both layouts", { skip }, () => {
+test("the criterion is read from its section", { skip }, () => {
   const expected = ["app", URL, "shared"];
-  assert.deepEqual(
-    found(`project_name = "app"\ncatalyst_repo_url = "${URL}"\ncriterion_branch = "shared"\n`),
-    expected,
-  );
   assert.deepEqual(found(`[project]\nname = "app"\n[criterion]\nurl = "${URL}"\nbranch = "shared"\n`), expected);
 });
 
 test("without a branch, it is criterion", { skip }, () => {
   const expected = ["app", URL, "criterion"];
-  assert.deepEqual(found(`project_name = "app"\ncatalyst_repo_url = "${URL}"\n`), expected);
   assert.deepEqual(found(`[project]\nname = "app"\n[criterion]\nurl = "${URL}"\n`), expected);
 });

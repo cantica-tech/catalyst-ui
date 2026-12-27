@@ -130,7 +130,13 @@ import {
   systemWhoami,
 } from "./iam.js";
 import { PANEL_GROUPING_SETTING, readGrouping, targetColumn, type OpenDetailPanel } from "./panel-groups.js";
-import { devcontainerMount, environmentLabel, unreachableAdvice } from "./remote.js";
+import {
+  devcontainerMount,
+  environmentLabel,
+  oldLayoutAdvice,
+  unreachableAdvice,
+  type UnreachableAdvice,
+} from "./remote.js";
 import { renderWebviewHtml } from "./vscode/webview-html.js";
 import {
   panelKeysFor,
@@ -517,10 +523,14 @@ export function activate(context: vscode.ExtensionContext): void {
   // environment without the installing machine's agent-owned space) is
   // reported once, with the fix that fits (REQ-000016-UVqkd7cL).
   const reportedUnreachable = new Set<string>();
-  function reportUnreachable(name: string, projectRoot: string, target: string | undefined): void {
+  function reportUnreachable(
+    name: string,
+    projectRoot: string,
+    target: string | undefined,
+    advice: UnreachableAdvice = unreachableAdvice(name, target, vscode.env.remoteName),
+  ): void {
     if (reportedUnreachable.has(projectRoot)) return;
     reportedUnreachable.add(projectRoot);
-    const advice = unreachableAdvice(name, target, vscode.env.remoteName);
     const labels: Record<string, string> = {
       "copy-mount": "Copy devcontainer mount",
       share: "Share with /share create",
@@ -637,7 +647,12 @@ export function activate(context: vscode.ExtensionContext): void {
     for (const deployment of found) {
       const wc = workingCopyState(deployment.projectRoot);
       if (wc.state !== "reachable") {
-        reportUnreachable(deployment.name, deployment.projectRoot, wc.state === "dangling" ? wc.target : undefined);
+        reportUnreachable(
+          deployment.name,
+          deployment.projectRoot,
+          wc.state === "dangling" ? wc.target : undefined,
+          wc.state === "old-layout" ? oldLayoutAdvice(deployment.name) : undefined,
+        );
         continue;
       }
       const corpusRoot = wc.path;
