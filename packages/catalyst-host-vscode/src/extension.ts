@@ -131,6 +131,7 @@ import {
 } from "./iam.js";
 import { PANEL_GROUPING_SETTING, readGrouping, targetColumn, type OpenDetailPanel } from "./panel-groups.js";
 import {
+  CONVERT_COMMAND,
   devcontainerMount,
   environmentLabel,
   oldLayoutAdvice,
@@ -535,6 +536,7 @@ export function activate(context: vscode.ExtensionContext): void {
       "copy-mount": "Copy devcontainer mount",
       share: "Share with /share create",
       open: "Run catalyst open",
+      "copy-convert": "Copy command",
     };
     void vscode.window
       .showWarningMessage(advice.message, ...advice.actions.map((a) => labels[a]))
@@ -544,6 +546,10 @@ export function activate(context: vscode.ExtensionContext): void {
           void vscode.window.showInformationMessage(
             "Copied a devcontainer.json mounts entry: add it, then rebuild the container.",
           );
+        } else if (choice === labels["copy-convert"]) {
+          await vscode.env.clipboard.writeText(CONVERT_COMMAND);
+          // Short: with no button, VS Code shows only one line of it.
+          void vscode.window.showInformationMessage(`Copied. Run it in "${name}", then reload the window.`);
         } else if (choice === labels.open) {
           // The kernel readies the criterion (law L5): this never clones one itself (REQ-000074-UVqkd7cL).
           const result = await vscode.window.withProgress(

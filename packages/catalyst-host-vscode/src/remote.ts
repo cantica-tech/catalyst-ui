@@ -34,18 +34,26 @@ export function devcontainerMount(target: string): string {
   return `"mounts": ["source=${target},target=${target},type=bind"]`;
 }
 
-export type UnreachableAction = "copy-mount" | "share" | "open";
+export type UnreachableAction = "copy-mount" | "share" | "open" | "copy-convert";
+
+/** The command that puts a project's old-layout `catalyst.toml` in sections. */
+export const CONVERT_COMMAND = "catalyst migrate --apply --sections";
 
 export interface UnreachableAdvice {
   message: string;
   actions: UnreachableAction[];
 }
 
-/** What to tell the user about a project whose `catalyst.toml` is in the old layout: only catalyst converts it. */
+/**
+ * What to tell the user about a project whose `catalyst.toml` is in the old
+ * layout: only catalyst converts it. The command is copied, never run: the
+ * project's own catalyst may be too old for it. The action also keeps the
+ * message whole, as VS Code cuts one without a button to a single line.
+ */
 export function oldLayoutAdvice(name: string): UnreachableAdvice {
   return {
-    message: `"${name}" has a catalyst.toml in catalyst's old layout, without sections, which Catalyst no longer reads. Run "catalyst migrate --apply --sections" in the project to convert it (with catalyst 0.140.0 or later: sync an older project first), then reload the window.`,
-    actions: [],
+    message: `"${name}" has a catalyst.toml in catalyst's old layout, without sections, which Catalyst no longer reads. Run "${CONVERT_COMMAND}" in the project to convert it (with catalyst 0.140.0 or later: sync an older project first), then reload the window.`,
+    actions: ["copy-convert"],
   };
 }
 
