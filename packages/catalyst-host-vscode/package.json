@@ -492,7 +492,7 @@
             "default": "daily",
             "scope": "machine",
             "order": 0,
-            "markdownDescription": "How often each catalyst command log (`$CATALYST_HOME/logs/<part>/commands.log`) is rotated: when this period has passed or it reaches the size limit, whichever comes first. Rotating zips it into `commands-<timestamp>.log.zip` beside it. Machine-wide: catalyst keeps it in `$CATALYST_HOME/settings.toml` (by default `~/.catalyst/settings.toml`) and every catalyst on this machine uses it; changed here, it is written with `catalyst settings set`."
+            "markdownDescription": "How often each catalyst command log (`$CATALYST_HOME/projects/<part>/logs/commands.log`) is rotated: when this period has passed or it reaches the size limit, whichever comes first. Rotating zips it into `commands-<timestamp>.log.zip` beside it. Machine-wide: catalyst keeps it in `$CATALYST_HOME/settings.toml` (by default `~/.catalyst/settings.toml`) and every catalyst on this machine uses it; changed here, it is written with `catalyst settings set`."
           },
           "catalyst.rotation.logs.maxMib": {
             "type": "integer",

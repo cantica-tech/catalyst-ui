@@ -17,18 +17,20 @@ goes through the governing agent, never straight from the UI.
   once; its parents and children are links in its own document. Click any
   entry for its full detail — fields, links in both directions, journal —
   in a panel; the Journal and the Backlog open from the tree as well.
-  catalyst's settings open from the view's title bar.
+  The view's title names the agent in use, its settings open from the
+  title bar, and the icon in the activity bar counts the items that need
+  you. A single-user project shows without a login.
 - **Search Items** — the search button on top of the Instances view (or
   Ctrl+Alt+F, Cmd+Alt+F on macOS, while the view has focus; F3 still opens
   the view's own find) lists every item of every open project as you type,
   each with its status beside its name; type an ID, a name, a status or a
   type. The one you choose is selected in the tree and its document opens.
-- **Close and reopen a bug** — right-click a bug in the Instances view:
-  _Close Bug_ while it is open, _Reopen Bug_ once it is closed. You give a
-  reason, the editor shows catalyst's preview of the change and runs
-  `catalyst status set` only on your yes; if catalyst refuses (a bug's
-  steps still open, say), its reason is shown and nothing changes. Where
-  your roles do not grant `/status`, both are shown greyed out.
+- **Act from the tree** — right-click any entry of the Instances view for
+  the catalyst actions it offers: create an item, move it to another
+  state, decide what waits, publish your changes. The editor shows
+  catalyst's preview of a change and makes it only on your yes; if
+  catalyst refuses (a bug's steps still open, say), its reason is shown
+  and nothing changes. What your roles do not grant is greyed out.
 - **Studio** — _Catalyst: Open Studio_ opens the project's dashboard,
   inbox, board, journal, trace, rules and approvals in an editor tab.
   What waits for a person (an unrecorded change, a reconciliation case,
@@ -44,15 +46,22 @@ goes through the governing agent, never straight from the UI.
   Problems panel straight to the file and line it concerns.
 - **Agent console** — run any of the project's own catalyst commands
   (`/check-rules`, `/show-backlog`, ...) from the Studio's command palette
-  through its governing agent, after you confirm, streamed with its cost;
-  or send an entity straight to an agent chat (_Send to Agent (Chat)…_),
-  without a manual copy-paste into an unrelated session.
+  through your agent, after you confirm, streamed with its cost; or send
+  an entity straight to it (_Send to Agent (Chat)…_).
+- **Your agent** — _Catalyst: Select Agent_ lists the agents found on this
+  machine, and every catalyst call then runs with the one you pick, from
+  its command line. Copilot is the exception: its calls open in VS Code's
+  Copilot Chat.
+- **Upgrades** — when a project's catalyst is behind, the extension lists
+  the newer versions and your agent runs the upgrade you confirm.
+- **Rotation settings** — when catalyst's command logs and journals are
+  closed and zipped, by time or by size, for this machine.
 - **Users** — a panel of the identity provider's users, roles and groups,
   read through catalyst-users (0.10.0 or later), each with a document
-  listing who holds what. The button on top of the panel, left of its
-  refresh, logs you in to catalyst-users with a username and password
-  (catalyst-users 0.9.0 or later) while no one is logged in, and logs you
-  out, after asking, while someone is.
+  listing who holds what. The buttons on top of the panel start and stop
+  catalyst-users (catalyst 0.135.0 or later), and log you in with a
+  username and password (catalyst-users 0.9.0 or later) or, after asking,
+  out. The panel is hidden while every open project is single-user.
 - **No deployment yet?** Open a workspace folder that catalyst does not
   govern yet and the extension offers to set it up: a new deployment, with
   a ready instantiation prompt for your agent. A project whose criterion is
@@ -66,7 +75,8 @@ extension never edits a governed file itself.
 
 A project governed by catalyst 0.54.0 or later: a `catalyst.toml` at its
 root, naming its criterion (kept outside the project, in
-`~/.catalyst/projects/<name>/criterion`), and the `catalyst` command
+`~/.catalyst/projects/<name>/criterion`) and written in sections (an older
+file is refused, with the command that converts it), and the `catalyst` command
 installed (`CATALYST_BIN`, `~/.catalyst/bin/catalyst`, or `catalyst` on
 the `PATH`). No project file yet? Open the folder anyway — the extension
 offers to help you set it up; see [catalyst's own
