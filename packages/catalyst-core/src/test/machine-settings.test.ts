@@ -20,9 +20,7 @@ const shown = JSON.stringify({ path: "/home/me/.catalyst/settings.toml", setting
 
 /** A mocked catalyst: answers with `result`, recording each call's arguments. */
 function mockRun(result: Partial<ActionResult> = {}) {
-  return vi.fn<Parameters<RunSettings>, ReturnType<RunSettings>>(() =>
-    Promise.resolve({ ok: true, output: "", error: "", ...result }),
-  );
+  return vi.fn<RunSettings>(() => Promise.resolve({ ok: true, output: "", error: "", ...result }));
 }
 
 describe("the rotation settings' pure pieces (core-CONTRACT-000005-UVqkd7cL, TEST-000115-UVqkd7cL)", () => {

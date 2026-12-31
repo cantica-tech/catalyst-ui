@@ -2,7 +2,7 @@
   "name": "catalyst-host-vscode",
   "displayName": "Catalyst Studio — rules, journal and traceability for AI-assisted development",
   "description": "Catalyst Studio for catalyst-governed projects: the chain of rules, requirements and work, what waits for a decision, the journal with every change's diff, boards, traceability, and commands run with your agent after you confirm.",
-  "version": "0.98.1",
+  "version": "0.98.2",
   "private": true,
   "license": "Apache-2.0",
   "publisher": "CanticaTech",
@@ -492,7 +492,7 @@
             "default": "daily",
             "scope": "machine",
             "order": 0,
-            "markdownDescription": "How often each catalyst command log (`$CATALYST_HOME/logs/<part>/commands.log`) is rotated: when this period has passed or it reaches the size limit, whichever comes first. Rotating zips it into `commands-<timestamp>.log.zip` beside it. Machine-wide: catalyst keeps it in `$CATALYST_HOME/settings.toml` (by default `~/.catalyst/settings.toml`) and every catalyst on this machine uses it; changed here, it is written with `catalyst settings set`."
+            "markdownDescription": "How often each catalyst command log (`$CATALYST_HOME/projects/<part>/logs/commands.log`) is rotated: when this period has passed or it reaches the size limit, whichever comes first. Rotating zips it into `commands-<timestamp>.log.zip` beside it. Machine-wide: catalyst keeps it in `$CATALYST_HOME/settings.toml` (by default `~/.catalyst/settings.toml`) and every catalyst on this machine uses it; changed here, it is written with `catalyst settings set`."
           },
           "catalyst.rotation.logs.maxMib": {
             "type": "integer",
@@ -575,9 +575,9 @@
     "@types/mocha": "^10.0.6",
     "@types/vscode": "^1.85.0",
     "@vscode/test-electron": "^2.3.9",
-    "@vscode/vsce": "^2.27.0",
-    "esbuild": "^0.21.5",
-    "mocha": "^10.3.0"
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^12.0.3"
   },
   "capabilities": {
     "untrustedWorkspaces": {

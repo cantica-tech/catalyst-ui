@@ -4,7 +4,7 @@
 # with Azure Trusted Signing after the build; Linux packages are not signed.
 appId: com.cantica-tech.catalyst-studio
 productName: Catalyst Studio
-electronVersion: 30.5.1
+electronVersion: 45.8.3
 copyright: Copyright © 2026 CanticaTech
 directories:
   app: app

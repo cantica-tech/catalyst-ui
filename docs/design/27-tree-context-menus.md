@@ -1,6 +1,9 @@
 # 27 — Context menus for every tree node, mapped to the catalyst CLI
 
-**Status:** design, not implemented. **Date:** 2026-11-28. **Kernel:** 0.125.1 (`development` branch, with the
+**Status:** built in part, in 0.82.0 and 0.83.0 (REQ-000124, REQ-000125): the registry (§3.1), the grants (§3.2) and the menus of
+the Instances view, drawn by the extension at the clicked row instead of through VS Code's own menus (§3.3). Not
+built: tags (§5.12, §7.1) and the other gaps of §7, which need kernel verbs; the Users tree's menu (§5.11); the menus
+in the Studio and the desktop app (§3.4). **Date:** 2026-11-28. **Kernel:** 0.125.1 (`development` branch, with the
 single-user mode of REQ-000128).
 **Source of the commands:** the catalyst-docs cheat sheet,
 [`31-cli-cheat-sheet.md`](../../../catalyst-docs/docs/guide/manual/31-cli-cheat-sheet.md), Parts 2 and 4.
