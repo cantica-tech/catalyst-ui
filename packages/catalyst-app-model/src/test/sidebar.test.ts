@@ -272,6 +272,53 @@ describe("readyToClose (REQ-000136)", () => {
   });
 });
 
+/** BUG-000112-UVqkd7cL: a type kept in use until it is retired is not work to finish; no module type is named. */
+describe("a type that is kept, not completed (BUG-000112)", () => {
+  const kept = (initial: string, states: string[]): ModuleType => ({
+    ...type("GUARD", "Guards", "required"),
+    states,
+    initial,
+    closed_states: ["Retired"],
+  });
+  const GUARD = kept("Active", ["Active", "Retired"]);
+  const NOTE = type("NOTE", "Notes", "inherited", [ref("Guard", "GUARD")], "Guard");
+  const model = modelOf(
+    [art("GUARD-000001", "Active"), art("NOTE-000001", "done", { Guard: ["GUARD-000001"] }, true)],
+    [GUARD, NOTE],
+  );
+
+  it("is never ready to close, though all that is under it is closed", () => {
+    expect(readyToClose(model).size).toBe(0);
+    expect(buildSidebar(model, { items: [] }, { unpublished: 0 }).needsYou).toEqual([]);
+  });
+
+  it("is under way in an initial state that says it is active", () => {
+    expect(phaseOf(art("GUARD-000001", "Active"), GUARD)).toBe("under-way");
+    expect(phaseOf(art("GUARD-000002", "Retired", {}, true), GUARD)).toBe("done");
+  });
+
+  it("is not started in an initial state that says otherwise", () => {
+    const proposed = kept("Proposed", ["Proposed", "Active", "Retired"]);
+    expect(phaseOf(art("GUARD-000001", "Proposed"), proposed)).toBe("not-started");
+    expect(phaseOf(art("GUARD-000002", "Active"), proposed)).toBe("under-way");
+  });
+
+  it("leaves a type with one open state that can be completed as it was", () => {
+    const chore: ModuleType = {
+      ...GUARD,
+      states: ["Open", "Completed"],
+      initial: "Open",
+      closed_states: ["Completed"],
+    };
+    expect(phaseOf(art("GUARD-000001", "Open"), chore)).toBe("not-started");
+    const completable = modelOf(
+      [art("GUARD-000001", "Open"), art("NOTE-000001", "done", { Guard: ["GUARD-000001"] }, true)],
+      [chore, NOTE],
+    );
+    expect([...readyToClose(completable).keys()]).toEqual(["GUARD-000001"]);
+  });
+});
+
 describe("healthLine", () => {
   it("says what the check reports and the kernel", () => {
     expect(healthLine({ errorCount: 2, warningCount: 1 }, "0.125.1")).toBe(

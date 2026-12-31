@@ -9,7 +9,7 @@
 import type { ChainModel, ChainNode, ModuleType, RowNode } from "catalyst-core";
 
 import { buildRowSections, type RowSection } from "./rows.js";
-import { buildTreeSections, getNodeStatusGlyph, typeLabel, type RuleTypeSection } from "./tree.js";
+import { buildTreeSections, getNodeStatusGlyph, isKeptType, typeLabel, type RuleTypeSection } from "./tree.js";
 import { orderTypes } from "./type-order.js";
 
 /** Where an entity stands: under way (⏳), not started (…), or done or dropped (✅ / 🗑). */
@@ -203,7 +203,8 @@ export function childrenByParent(model: ChainModel): Map<string, ChainNode[]> {
 
 /**
  * The open entities ready to close (REQ-000136-UVqkd7cL): every entity listed under them (`childrenByParent`, such as
- * a requirement's steps) is closed, at least one. Returns, per entity ID, why: "all its 2 Steps are closed". Follows
+ * a requirement's steps) is closed, at least one. A type that is kept rather than completed (`isKeptType`) is never
+ * ready to close (BUG-000112-UVqkd7cL). Returns, per entity ID, why: "all its 2 Steps are closed". Follows
  * the types' grounding and closed states only, never a type's name.
  */
 export function readyToClose(model: ChainModel): Map<string, string> {
@@ -211,6 +212,7 @@ export function readyToClose(model: ChainModel): Map<string, string> {
   for (const [parentId, children] of childrenByParent(model)) {
     const parent = model.nodes.get(parentId);
     if (parent?.kind !== "artifact" || parent.closed || !children.length) continue;
+    if (isKeptType(model.types?.get(parent.typePrefix))) continue;
     if (!children.every((c) => c.kind === "artifact" && c.closed)) continue;
     const prefixes = [...new Set(children.map((c) => (c.kind === "artifact" ? c.typePrefix : "")))];
     const what = prefixes.length === 1 && prefixes[0] ? typeLabel(model, prefixes[0]).toLowerCase() : "children";
