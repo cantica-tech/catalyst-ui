@@ -16,6 +16,7 @@ import type { AgentTitleState, RotationState } from "./agent.js";
 import { GraphView } from "./GraphView.js";
 import type { GraphLayout } from "./graph.js";
 import type { CatalystApi, ProjectUpdate } from "./preload.js";
+import { ProjectList } from "./ProjectList.js";
 import type { TrackedProject } from "./state.js";
 
 declare global {
@@ -159,20 +160,11 @@ function App() {
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <nav style={{ width: 220, overflow: "auto" }}>
           <button onClick={() => void handleAddProject()}>Add project…</button>
-          <ul>
-            {projects.map((project) => (
-              <li key={project.id}>
-                <button
-                  onClick={() => {
-                    setSelectedProjectId(project.id);
-                  }}
-                >
-                  {project.projectRoot}
-                </button>{" "}
-                <button onClick={() => void handleOpenStudio(project.id)}>Open Studio</button>
-              </li>
-            ))}
-          </ul>
+          <ProjectList
+            projects={projects}
+            onSelect={setSelectedProjectId}
+            onOpenStudio={(id) => void handleOpenStudio(id)}
+          />
         </nav>
         <main style={{ flex: 1, overflow: "auto" }}>
           {layout ? (
