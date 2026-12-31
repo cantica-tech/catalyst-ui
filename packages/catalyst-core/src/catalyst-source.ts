@@ -324,6 +324,18 @@ export interface CatalystServer {
   page?: string;
 }
 
+/** The servers `startLocalServe` started that still run, one still starting included. */
+const localServes = new Set<ChildProcess>();
+
+/**
+ * Stop every server `startLocalServe` started that still runs, one still
+ * starting included: for a host that quits, since a child process does not
+ * end with its parent (BUG-000110-UVqkd7cL).
+ */
+export function stopLocalServes(): void {
+  for (const child of localServes) child.kill();
+}
+
 /**
  * Start `catalyst serve --local` for `project` and read the URL and token it
  * prints. With `staticDir`, the server also serves that directory's page
@@ -342,6 +354,9 @@ export function startLocalServe(
       stdio: ["ignore", "pipe", "pipe"],
       env: catalystEnv(),
     });
+    localServes.add(child);
+    // "close", not "exit": the exit listeners are removed once the server answers
+    child.on("close", () => localServes.delete(child));
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString();

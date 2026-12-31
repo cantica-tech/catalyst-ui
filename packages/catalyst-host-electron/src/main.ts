@@ -14,6 +14,7 @@ import {
   resolveCorpusRoot,
   runAction,
   setMachineSetting,
+  stopLocalServes,
   watchProject,
 } from "catalyst-core";
 import { homedir } from "node:os";
@@ -284,6 +285,11 @@ app
   .catch((error: unknown) => {
     console.error("catalyst-host-electron failed to start:", error);
   });
+
+// every `catalyst serve` this app started ends with it (BUG-000110-UVqkd7cL)
+app.on("will-quit", () => {
+  stopLocalServes();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
