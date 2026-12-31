@@ -11,17 +11,29 @@ export function getNodeUser(node: ChainNode): string | undefined {
 /** A closed state whose word says the work was dropped rather than done. */
 const DROPPED_RE = /\b(abandon\w*|reject\w*|cancel\w*|wont[- ]?fix|won't fix|retired|obsolete|duplicate)\b/i;
 
+/** An initial state whose word says the entity is in use from the start, not waiting to be started. */
+const IN_USE_RE = /^active$/i;
+
+/**
+ * Whether a type's entities are kept in use until they are dropped, never completed: every closed state it
+ * declares says dropped, such as a scan target's only one, `Retired` (BUG-000112-UVqkd7cL).
+ */
+export function isKeptType(type?: ModuleType): boolean {
+  return !!type?.closed_states.length && type.closed_states.every((state) => DROPPED_RE.test(state));
+}
+
 /**
  * An artifact's or row's mark, from its type alone (catalyst roadmap R6.7):
  * a closed state is done (✅) or dropped (🗑, when its word says so), the
- * type's initial state or no status is not started (…), any other state is
- * under way (⏳). A rule keeps the marks its own status text carries.
+ * type's initial state or no status is not started (…), unless that state
+ * says the entity is in use (`Active`), and any other state is under way
+ * (⏳). A rule keeps the marks its own status text carries.
  */
 export function getNodeStatusGlyph(node: ChainNode, type?: ModuleType): string {
   if (node.kind === "artifact" || node.kind === "row") {
     const status = node.status.trim();
     if (node.closed) return DROPPED_RE.test(status) ? "🗑 " : "✅ ";
-    if (!status || status === type?.initial) return "… ";
+    if (!status || (status === type?.initial && !IN_USE_RE.test(status))) return "… ";
     return "⏳ ";
   }
   if (node.kind === "rule") {
@@ -39,7 +51,7 @@ export function getNodeStatusGlyph(node: ChainNode, type?: ModuleType): string {
 export const UNDER_WAY_GLYPH = "⏳ ";
 export const UNDER_WAY_TURNED_GLYPH = "⌛ ";
 
-/** Whether an artifact or row is under way: past its type's initial state and not closed (its mark is ⏳). */
+/** Whether an artifact or row is under way: started or in use, and not closed (its mark is ⏳). */
 export function isUnderWay(node: ChainNode, type?: ModuleType): boolean {
   return getNodeStatusGlyph(node, type) === UNDER_WAY_GLYPH;
 }
