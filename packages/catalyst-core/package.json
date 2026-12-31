@@ -33,6 +33,6 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "vitest": "^1.4.0"
+    "vitest": "^5.1.2"
   }
 }
