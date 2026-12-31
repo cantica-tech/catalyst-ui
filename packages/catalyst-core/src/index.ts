@@ -118,6 +118,7 @@ export {
   reportFromCheck,
   startAgentRun,
   startLocalServe,
+  stopLocalServes,
   unpublishedCount,
   watchCatalyst,
   watchProject,
